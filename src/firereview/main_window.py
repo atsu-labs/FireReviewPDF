@@ -221,10 +221,20 @@ class MainWindow(QMainWindow):
         # 編集メニューのシグナル接続
         self.menubar.undo_requested.connect(self.undo)
         self.menubar.redo_requested.connect(self.redo)
+        self.menubar.cut_requested.connect(self.cut)
+        self.menubar.copy_requested.connect(self.copy)
+        self.menubar.paste_requested.connect(self.paste)
+        self.menubar.edit_menu.aboutToShow.connect(self._update_edit_actions_state)
         self.undo_stack.canUndoChanged.connect(self.menubar.set_undo_enabled)
         self.undo_stack.canRedoChanged.connect(self.menubar.set_redo_enabled)
+        self.undo_stack.indexChanged.connect(self._update_edit_actions_state)
         self.menubar.set_undo_enabled(self.undo_stack.canUndo())
         self.menubar.set_redo_enabled(self.undo_stack.canRedo())
+
+        clipboard = QApplication.clipboard()
+        if clipboard is not None:
+            clipboard.dataChanged.connect(self._update_edit_actions_state)
+        self._update_edit_actions_state()
 
         # 表示メニューのシグナル接続
         self.menubar.zoom_in_requested.connect(self.zoom_in)
@@ -319,6 +329,9 @@ class MainWindow(QMainWindow):
         self.canvas.request_tool_change.connect(self.on_request_tool_change)
         self.canvas.request_delete.connect(self.on_delete_item)
         self.canvas.request_delete_multiple.connect(self.on_delete_multiple_items)
+        self.canvas.request_copy.connect(self.on_copy_items)
+        self.canvas.request_cut.connect(self.on_cut_items)
+        self.canvas.request_paste_at.connect(self.on_paste_at)
         self.canvas.existing_text_edited.connect(self.on_existing_text_edited)
         self.canvas.zoom_changed.connect(self._update_zoom_label)
         self.canvas.set_high_res_provider(self._provide_high_res_clip)
@@ -362,6 +375,7 @@ class MainWindow(QMainWindow):
             undo_stack=self.undo_stack,
             parent_widget=self,
         )
+        self.canvas.set_can_paste_provider(self.canvas_controller.can_paste)
 
         # 5. Status Bar
         self._setup_status_bar()
@@ -386,6 +400,7 @@ class MainWindow(QMainWindow):
     # --- Toolbar & Optionsbar callbacks ---
     def set_tool(self, mode, active_btn=None):
         self.tool_controller.set_tool(mode, self._is_current_page_calibrated())
+        self._update_edit_actions_state()
 
     def _on_options_line_width_changed(self, width):
         self.tool_controller.on_options_line_width_changed(width)
@@ -604,6 +619,115 @@ class MainWindow(QMainWindow):
                 return
         self.canvas_controller.redo()
 
+    def _update_edit_actions_state(self, *args):
+        """選択状態・クリップボード・編集状態に応じてメニューバー編集アクションの有効/無効を更新する"""
+        if not hasattr(self, "menubar") or not hasattr(self, "canvas_controller"):
+            return
+        can_copy_cut = self.canvas_controller.can_copy_or_cut()
+        can_paste = self.canvas_controller.can_paste()
+        self.menubar.set_copy_enabled(can_copy_cut)
+        self.menubar.set_cut_enabled(can_copy_cut)
+        self.menubar.set_paste_enabled(can_paste)
+
+    def _delegate_text_clipboard_action(self, action: str) -> bool:
+        """テキスト入力フォーカス中は標準のテキストコピー/切り取り/貼り付けを優先実行する"""
+        from PySide6.QtWidgets import (
+            QLineEdit,
+            QPlainTextEdit,
+            QTextEdit,
+            QAbstractSpinBox,
+            QComboBox,
+        )
+
+        app_focus = QApplication.focusWidget()
+        if app_focus is not None and (app_focus is self or self.isAncestorOf(app_focus)):
+            focus = app_focus
+        else:
+            focus = self.focusWidget()
+
+        text_item = (
+            self.canvas.get_active_text_editor_item()
+            if hasattr(self, "canvas") and hasattr(self.canvas, "get_active_text_editor_item")
+            else None
+        )
+        is_text_widget = isinstance(
+            focus, (QLineEdit, QPlainTextEdit, QTextEdit, QAbstractSpinBox, QComboBox)
+        )
+        if text_item is not None and (
+            not is_text_widget or getattr(self.canvas, "editing_text_item", None) is not None
+        ):
+            clipboard = QApplication.clipboard()
+            cursor = text_item.textCursor()
+            if action == "copy":
+                if cursor.hasSelection() and clipboard is not None:
+                    clipboard.setText(cursor.selectedText().replace("\u2029", "\n"))
+            elif action == "cut":
+                if cursor.hasSelection() and clipboard is not None:
+                    clipboard.setText(cursor.selectedText().replace("\u2029", "\n"))
+                    cursor.removeSelectedText()
+                    text_item.setTextCursor(cursor)
+            elif action == "paste":
+                if clipboard is not None:
+                    text = clipboard.text()
+                    if text:
+                        cursor.insertText(text)
+                        text_item.setTextCursor(cursor)
+            return True
+
+        if isinstance(focus, QAbstractSpinBox):
+            editor = focus.lineEdit()
+            if editor is not None:
+                if action == "copy" or (not focus.isReadOnly() and not editor.isReadOnly()):
+                    getattr(editor, action)()
+                return True
+
+        if isinstance(focus, QComboBox):
+            if focus.isEditable() and focus.lineEdit() is not None:
+                editor = focus.lineEdit()
+                if action == "copy" or not editor.isReadOnly():
+                    getattr(editor, action)()
+                return True
+
+        if isinstance(focus, (QLineEdit, QPlainTextEdit, QTextEdit)):
+            if action == "copy" or not focus.isReadOnly():
+                getattr(focus, action)()
+            return True
+
+        return False
+
+    def copy(self):
+        """選択中オブジェクト（または入力中テキスト）をコピーする (Ctrl+C)"""
+        if self._delegate_text_clipboard_action("copy"):
+            return
+        self.canvas_controller.copy_annotations()
+        self._update_edit_actions_state()
+
+    def cut(self):
+        """選択中オブジェクト（または入力中テキスト）を切り取る (Ctrl+X)"""
+        if self._delegate_text_clipboard_action("cut"):
+            return
+        self.canvas_controller.cut_annotations()
+        self._update_edit_actions_state()
+
+    def paste(self):
+        """クリップボードの内容を貼り付ける (Ctrl+V)"""
+        if self._delegate_text_clipboard_action("paste"):
+            return
+        self.canvas_controller.paste_annotations()
+        self._update_edit_actions_state()
+
+    def on_copy_items(self, item_ids):
+        self.canvas_controller.copy_annotations(item_ids)
+        self._update_edit_actions_state()
+
+    def on_cut_items(self, item_ids):
+        self.canvas_controller.cut_annotations(item_ids)
+        self._update_edit_actions_state()
+
+    def on_paste_at(self, scene_pos):
+        self.canvas_controller.paste_annotations(target_scene_pos=scene_pos)
+        self._update_edit_actions_state()
+
     def zoom_in(self):
         """表示倍率を段階的に拡大する"""
         self.canvas.zoom_in()
@@ -641,6 +765,18 @@ class MainWindow(QMainWindow):
             event.key() == Qt.Key_Z and event.modifiers() == (Qt.ControlModifier | Qt.ShiftModifier)
         ):
             self.redo()
+            event.accept()
+            return
+        if event.key() == Qt.Key_C and event.modifiers() == Qt.ControlModifier:
+            self.copy()
+            event.accept()
+            return
+        if event.key() == Qt.Key_X and event.modifiers() == Qt.ControlModifier:
+            self.cut()
+            event.accept()
+            return
+        if event.key() == Qt.Key_V and event.modifiers() == Qt.ControlModifier:
+            self.paste()
             event.accept()
             return
         if event.key() == Qt.Key_O and event.modifiers() & Qt.ControlModifier:
@@ -839,15 +975,18 @@ class MainWindow(QMainWindow):
 
     def on_existing_text_edited(self, item_id, new_text):
         self.canvas_controller.on_existing_text_edited(item_id, new_text)
+        self._update_edit_actions_state()
 
     def _add_to_model(self, type, points, real_value=0.0, text=""):
         return self.canvas_controller.add_to_model(type, points, real_value=real_value, text=text)
 
     def on_item_selected(self, item_id):
         self.canvas_controller.on_item_selected(item_id)
+        self._update_edit_actions_state()
 
     def on_selection_cleared(self):
         self.canvas_controller.on_selection_cleared()
+        self._update_edit_actions_state()
 
     def on_property_changed(self, item_id, attrs):
         self.canvas_controller.on_property_changed(item_id, attrs)
@@ -860,9 +999,11 @@ class MainWindow(QMainWindow):
 
     def on_node_edit_toggled(self, item_id, active):
         self.canvas_controller.on_node_edit_toggled(item_id, active)
+        self._update_edit_actions_state()
 
     def on_canvas_node_edit_ended(self, item_id):
         self.canvas_controller.on_canvas_node_edit_ended(item_id)
+        self._update_edit_actions_state()
 
     def on_canvas_item_points_updated(self, item_id, points):
         self.canvas_controller.on_canvas_item_points_updated(item_id, points)
@@ -872,6 +1013,7 @@ class MainWindow(QMainWindow):
 
     def on_selection_changed(self, item_ids):
         self.canvas_controller.on_selection_changed(item_ids)
+        self._update_edit_actions_state()
 
     def on_items_moved(self, item_ids, delta):
         self.canvas_controller.on_items_moved(item_ids, delta)
@@ -1097,12 +1239,15 @@ class MainWindow(QMainWindow):
         else:
             self.update_object_panel()
             self.update_marker_summary()
+        self._update_edit_actions_state()
 
     def update_object_panel(self):
         self.canvas_controller.update_object_panel()
 
     def on_object_selected_from_panel(self, item_id):
         self.canvas_controller.on_object_selected_from_panel(item_id)
+        self._update_edit_actions_state()
 
     def on_object_edit_toggled_from_panel(self, item_id, active):
         self.canvas_controller.on_object_edit_toggled_from_panel(item_id, active)
+        self._update_edit_actions_state()

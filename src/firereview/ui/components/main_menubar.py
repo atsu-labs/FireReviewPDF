@@ -16,6 +16,9 @@ class MainMenuBar(QMenuBar):
     # 編集操作シグナル
     undo_requested = Signal()
     redo_requested = Signal()
+    cut_requested = Signal()
+    copy_requested = Signal()
+    paste_requested = Signal()
 
     # ビュー・ページ操作シグナル
     zoom_in_requested = Signal()
@@ -70,19 +73,39 @@ class MainMenuBar(QMenuBar):
         file_menu.addAction(export_action)
 
         # 編集メニュー
-        edit_menu = self.addMenu("編集")
+        self.edit_menu = self.addMenu("編集")
 
         self.undo_action = QAction("元に戻す", self)
         self.undo_action.setShortcut("Ctrl+Z")
         self.undo_action.setEnabled(False)
         self.undo_action.triggered.connect(self.undo_requested.emit)
-        edit_menu.addAction(self.undo_action)
+        self.edit_menu.addAction(self.undo_action)
 
         self.redo_action = QAction("やり直す", self)
         self.redo_action.setShortcut("Ctrl+Y")
         self.redo_action.setEnabled(False)
         self.redo_action.triggered.connect(self.redo_requested.emit)
-        edit_menu.addAction(self.redo_action)
+        self.edit_menu.addAction(self.redo_action)
+
+        self.edit_menu.addSeparator()
+
+        self.cut_action = QAction("切り取り", self)
+        self.cut_action.setShortcut("Ctrl+X")
+        self.cut_action.setEnabled(False)
+        self.cut_action.triggered.connect(self.cut_requested.emit)
+        self.edit_menu.addAction(self.cut_action)
+
+        self.copy_action = QAction("コピー", self)
+        self.copy_action.setShortcut("Ctrl+C")
+        self.copy_action.setEnabled(False)
+        self.copy_action.triggered.connect(self.copy_requested.emit)
+        self.edit_menu.addAction(self.copy_action)
+
+        self.paste_action = QAction("貼り付け", self)
+        self.paste_action.setShortcut("Ctrl+V")
+        self.paste_action.setEnabled(False)
+        self.paste_action.triggered.connect(self.paste_requested.emit)
+        self.edit_menu.addAction(self.paste_action)
 
         # 表示メニュー
         view_menu = self.addMenu("表示")
@@ -133,4 +156,13 @@ class MainMenuBar(QMenuBar):
 
     def set_redo_enabled(self, enabled: bool):
         self.redo_action.setEnabled(enabled)
+
+    def set_cut_enabled(self, enabled: bool):
+        self.cut_action.setEnabled(enabled)
+
+    def set_copy_enabled(self, enabled: bool):
+        self.copy_action.setEnabled(enabled)
+
+    def set_paste_enabled(self, enabled: bool):
+        self.paste_action.setEnabled(enabled)
 

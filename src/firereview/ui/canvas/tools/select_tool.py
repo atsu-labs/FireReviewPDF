@@ -167,6 +167,13 @@ class SelectTool(BaseCanvasTool):
                         self.canvas._show_object_context_menu(event.globalPosition().toPoint(), item_id)
                         event.accept()
                         return True
+                else:
+                    if self.canvas.editing_label_item_id:
+                        self.canvas.end_label_editing()
+                    if self.canvas.background_item is not None and not self.canvas.active_edit_mode:
+                        self.canvas._show_canvas_context_menu(event.globalPosition().toPoint(), pos)
+                        event.accept()
+                        return True
 
         elif event.button() == Qt.LeftButton:
             self._reset_drag_state(scene)
@@ -462,6 +469,7 @@ class SelectTool(BaseCanvasTool):
                 if isinstance(raw_item, CustomTextItem) and (
                     raw_item.flags() & QGraphicsItem.ItemIsSelectable
                 ):
+                    self.canvas.setFocus()
                     raw_item.setTextInteractionFlags(Qt.TextEditorInteraction)
                     raw_item.setFocus()
                     event.accept()

@@ -1,5 +1,5 @@
 import math
-from PySide6.QtWidgets import (QGraphicsView, QGraphicsScene, QGraphicsPixmapItem, 
+from PySide6.QtWidgets import (QApplication, QGraphicsView, QGraphicsScene, QGraphicsPixmapItem, 
                                  QGraphicsLineItem, QGraphicsTextItem, QGraphicsEllipseItem, 
                                  QGraphicsPolygonItem, QGraphicsPathItem, QMenu, QGraphicsItem,
                                  QGraphicsRectItem)
@@ -30,6 +30,9 @@ class PDFCanvas(QGraphicsView):
     item_moved = Signal(str, QPointF) # id, delta
     label_moved = Signal(str, QPointF) # id, delta
     request_delete = Signal(str) # id
+    request_copy = Signal(list) # list of ids
+    request_cut = Signal(list) # list of ids
+    request_paste_at = Signal(QPointF) # scene_pos
     request_tool_change = Signal(int) # next_mode
     zoom_changed = Signal(float)  # 現在のキャンバス拡大率（1.0 = 等倍）
     
@@ -120,6 +123,7 @@ class PDFCanvas(QGraphicsView):
 
         self.annotation_items = {}
         self._original_accepted_buttons = {}
+        self._can_paste_provider = None
 
         # Instantiate modular drawing tools
         from .tools import (
@@ -170,6 +174,43 @@ class PDFCanvas(QGraphicsView):
         ordered = [iid for iid in self.annotation_items.keys() if iid in selected_set]
         ordered.extend(extra_ids)
         return ordered
+
+    def set_can_paste_provider(self, provider_fn):
+        """キャンバス空白右クリック時の貼り付け可否判定コールバックを登録する"""
+        self._can_paste_provider = provider_fn
+
+    def get_active_text_editor_item(self):
+        """現在テキスト入力フォーカスを持つ CustomTextItem を返す（編集中でなければ None）"""
+        if getattr(self, "editing_text_item", None) is not None:
+            return self.editing_text_item
+        focus_item = self.scene.focusItem() if self.scene else None
+        if isinstance(focus_item, CustomTextItem) and bool(
+            focus_item.textInteractionFlags() & Qt.TextEditorInteraction
+        ):
+            return focus_item
+        return None
+
+    def select_annotations(self, item_ids: list):
+        """指定IDリストの注釈アイテムを選択状態にする"""
+        if not self.scene:
+            return
+        self.scene.clearSelection()
+        target_set = set(item_ids or [])
+        for iid in item_ids or []:
+            item = self.annotation_items.get(iid)
+            if item is None:
+                for sc_item in self.scene.items():
+                    if sc_item.parentItem() is None and sc_item.data(0) == iid:
+                        item = sc_item
+                        break
+            if (
+                item is not None
+                and item.data(0) in target_set
+                and (item.flags() & QGraphicsItem.ItemIsSelectable)
+            ):
+                item.setSelected(True)
+                item.setData(1, item.pos())
+        self.viewport().update()
 
     def set_text_defaults(self, font_family, font_size, color, continuous=False):
         self.current_text_font = font_family
@@ -791,6 +832,7 @@ class PDFCanvas(QGraphicsView):
         self.editing_text_item.setFont(font)
         
         self.scene.addItem(self.editing_text_item)
+        self.setFocus()
         self.editing_text_item.setTextInteractionFlags(Qt.TextEditorInteraction)
         self.editing_text_item.setFocus()
         
@@ -1725,14 +1767,36 @@ class PDFCanvas(QGraphicsView):
     def _show_multi_object_context_menu(self, global_pos, item_ids):
         menu = QMenu(self)
         menu.setStyleSheet("QMenu { background-color: #1e1e2f; color: white; border: 1px solid #333344; } QMenu::item:selected { background-color: #7c4dff; }")
-        delete_action = QAction(f"❌ 選択した {len(item_ids)} 件を削除", self)
-        delete_action.triggered.connect(lambda: self.request_delete_multiple.emit(list(item_ids)))
+        ids_copy = list(item_ids)
+        copy_action = QAction(f"📋 選択した {len(ids_copy)} 件をコピー", self)
+        copy_action.triggered.connect(lambda _checked=False, ids=ids_copy: self.request_copy.emit(ids))
+        menu.addAction(copy_action)
+
+        cut_action = QAction(f"✂️ 選択した {len(ids_copy)} 件を切り取り", self)
+        cut_action.triggered.connect(lambda _checked=False, ids=ids_copy: self.request_cut.emit(ids))
+        menu.addAction(cut_action)
+
+        menu.addSeparator()
+
+        delete_action = QAction(f"❌ 選択した {len(ids_copy)} 件を削除", self)
+        delete_action.triggered.connect(lambda _checked=False, ids=ids_copy: self.request_delete_multiple.emit(ids))
         menu.addAction(delete_action)
         menu.exec(global_pos)
 
     def _show_object_context_menu(self, global_pos, item_id):
         menu = QMenu(self)
         menu.setStyleSheet("QMenu { background-color: #1e1e2f; color: white; border: 1px solid #333344; } QMenu::item:selected { background-color: #7c4dff; }")
+        if not self.active_edit_mode and not self.editing_label_item_id:
+            copy_action = QAction("📋 コピー", self)
+            copy_action.triggered.connect(lambda _checked=False, iid=item_id: self.request_copy.emit([iid]))
+            menu.addAction(copy_action)
+
+            cut_action = QAction("✂️ 切り取り", self)
+            cut_action.triggered.connect(lambda _checked=False, iid=item_id: self.request_cut.emit([iid]))
+            menu.addAction(cut_action)
+
+            menu.addSeparator()
+
         edit_action = QAction("📐 頂点を編集", self)
         edit_action.triggered.connect(lambda: self.start_node_editing(item_id))
         menu.addAction(edit_action)
@@ -1746,6 +1810,29 @@ class PDFCanvas(QGraphicsView):
         delete_action = QAction("❌ 削除", self)
         delete_action.triggered.connect(lambda: self.request_delete.emit(item_id))
         menu.addAction(delete_action)
+        menu.exec(global_pos)
+
+    def _show_canvas_context_menu(self, global_pos, scene_pos):
+        menu = QMenu(self)
+        menu.setStyleSheet(
+            "QMenu { background-color: #1e1e2f; color: white; border: 1px solid #333344; } "
+            "QMenu::item:selected { background-color: #7c4dff; } "
+            "QMenu::item:disabled { color: #666677; }"
+        )
+        if self._can_paste_provider is not None:
+            can_paste = bool(self._can_paste_provider())
+        else:
+            from firereview.services.clipboard_service import ClipboardService
+            can_paste = (
+                self.background_item is not None
+                and ClipboardService.has_valid_annotations(QApplication.clipboard())
+            )
+        paste_action = QAction("📋 ここに貼り付け", self)
+        paste_action.setEnabled(can_paste)
+        paste_action.triggered.connect(
+            lambda _checked=False, pt=QPointF(scene_pos): self.request_paste_at.emit(pt)
+        )
+        menu.addAction(paste_action)
         menu.exec(global_pos)
 
     def _show_vertex_context_menu(self, global_pos, handle_item):
