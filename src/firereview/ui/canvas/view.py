@@ -1786,7 +1786,7 @@ class PDFCanvas(QGraphicsView):
     def _show_object_context_menu(self, global_pos, item_id):
         menu = QMenu(self)
         menu.setStyleSheet("QMenu { background-color: #1e1e2f; color: white; border: 1px solid #333344; } QMenu::item:selected { background-color: #7c4dff; }")
-        if not self.active_edit_mode:
+        if not self.active_edit_mode and not self.editing_label_item_id:
             copy_action = QAction("📋 コピー", self)
             copy_action.triggered.connect(lambda _checked=False, iid=item_id: self.request_copy.emit([iid]))
             menu.addAction(copy_action)

@@ -675,8 +675,10 @@ class CanvasController:
         return QApplication.clipboard()
 
     def _is_canvas_busy_for_clipboard(self) -> bool:
-        """作図途中・頂点編集・個別編集・テキスト編集中など、クリップボード操作をガードすべき状態か判定する"""
+        """作図途中・頂点編集・ラベル編集・個別編集・テキスト編集中など、クリップボード操作をガードすべき状態か判定する"""
         if getattr(self.canvas, "editing_node_item_id", None):
+            return True
+        if getattr(self.canvas, "editing_label_item_id", None):
             return True
         if getattr(self.canvas, "active_edit_mode", False):
             return True
@@ -801,9 +803,12 @@ class CanvasController:
         if not payload:
             return []
 
-        preview_anns = [
-            Annotation.from_dict(copy.deepcopy(d)) for d in payload["annotations"]
-        ]
+        try:
+            preview_anns = [
+                Annotation.from_dict(copy.deepcopy(d)) for d in payload["annotations"]
+            ]
+        except (TypeError, ValueError, KeyError, IndexError):
+            return []
         group_rect = ClipboardService.compute_group_bounding_rect(preview_anns)
 
         token = payload.get("token")
@@ -814,9 +819,12 @@ class CanvasController:
             else:
                 raw_delta = QPointF(0.0, 0.0)
         else:
+            raw_source_page = payload.get("source_page")
             is_same_source_page = (
                 payload.get("source_doc_id") == self._doc_clipboard_id
-                and int(payload.get("source_page", -1)) == int(self.current_page)
+                and isinstance(raw_source_page, int)
+                and not isinstance(raw_source_page, bool)
+                and raw_source_page == int(self.current_page)
             )
             is_cut = bool(payload.get("is_cut", False))
             if (

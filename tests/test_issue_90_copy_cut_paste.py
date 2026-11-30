@@ -1,10 +1,12 @@
+import json
 import pytest
-from PySide6.QtCore import Qt, QPointF, QEvent, QMimeData, QObject, Signal
+from PySide6.QtCore import Qt, QPointF, QEvent, QMimeData, QObject, Signal, QByteArray
 from PySide6.QtGui import QKeyEvent, QKeySequence, QMouseEvent, QPixmap, QTextCursor
 from PySide6.QtWidgets import QApplication, QLineEdit, QMenu, QMessageBox
 
 from firereview.controllers import BatchAddCommand, BatchRemoveCommand
 from firereview.main_window import MainWindow
+from firereview.models import Annotation
 from firereview.services.clipboard_service import CLIPBOARD_MIME_TYPE, ClipboardService
 from firereview.ui.canvas.enums import ToolMode
 
@@ -755,3 +757,228 @@ class TestUndoRedoIntegration:
         window.redo()
         assert window.current_page == 1
         assert len([a for a in window.model.annotations if a.page_num == 1]) == 2
+
+
+class TestReviewFixesRegression:
+    def test_zero_dimension_lines_bounding_rect_paste_at_and_clamp(self, window):
+        """水平・垂直線の外接矩形がNoneにならず、ここに貼り付けと境界クランプが正しく機能する"""
+        page_rect = window.canvas.background_item.boundingRect()
+
+        # 1. 水平線 (高さ0)
+        hline = window._add_to_model("line", [QPointF(580, 20), QPointF(620, 20)])
+        window.canvas_controller.render_single_annotation(hline)
+        h_rect = ClipboardService.compute_group_bounding_rect([hline])
+        assert h_rect is not None
+        assert h_rect.left() == pytest.approx(580.0)
+        assert h_rect.right() == pytest.approx(620.0)
+        assert h_rect.top() == pytest.approx(20.0)
+        assert h_rect.height() == pytest.approx(0.0)
+
+        _select_ids(window, [hline.id])
+        send_key(window, Qt.Key_C, Qt.ControlModifier)
+
+        # 右クリック「ここに貼り付け」で線分中心が (250, 300) に配置される
+        window.on_paste_at(QPointF(250, 300))
+        pasted_at = window.model.annotations[-1]
+        center_x = (pasted_at.points[0].x() + pasted_at.points[1].x()) / 2.0
+        center_y = (pasted_at.points[0].y() + pasted_at.points[1].y()) / 2.0
+        assert center_x == pytest.approx(250.0)
+        assert center_y == pytest.approx(300.0)
+
+        # Ctrl+V でページ端を跨ぐ場合も全頂点がページ境界内にクランプされる
+        send_key(window, Qt.Key_V, Qt.ControlModifier)
+        clamped_h = window.model.annotations[-1]
+        for pt in clamped_h.points:
+            assert page_rect.left() <= pt.x() <= page_rect.right()
+            assert page_rect.top() <= pt.y() <= page_rect.bottom()
+
+        # 2. 垂直折れ線 (幅0)
+        window.on_polyline_complete([QPointF(590, 550), QPointF(590, 600)])
+        vline = window.model.annotations[-1]
+        v_rect = ClipboardService.compute_group_bounding_rect([vline])
+        assert v_rect is not None
+        assert v_rect.width() == pytest.approx(0.0)
+        assert v_rect.height() == pytest.approx(50.0)
+
+        _select_ids(window, [vline.id])
+        send_key(window, Qt.Key_C, Qt.ControlModifier)
+
+        window.on_paste_at(QPointF(250, 300))
+        v_pasted_at = window.model.annotations[-1]
+        v_center_x = (v_pasted_at.points[0].x() + v_pasted_at.points[1].x()) / 2.0
+        v_center_y = (v_pasted_at.points[0].y() + v_pasted_at.points[1].y()) / 2.0
+        assert v_center_x == pytest.approx(250.0)
+        assert v_center_y == pytest.approx(300.0)
+
+        send_key(window, Qt.Key_V, Qt.ControlModifier)
+        clamped_v = window.model.annotations[-1]
+        for pt in clamped_v.points:
+            assert page_rect.left() <= pt.x() <= page_rect.right()
+            assert page_rect.top() <= pt.y() <= page_rect.bottom()
+
+    def test_leader_text_and_arc_center_marker_bounding_rect_and_clamp(self, window):
+        """引出線付きテキストの先端点および円弧の中心マーカーが外接矩形・配置・クランプに含まれる"""
+        page_rect = window.canvas.background_item.boundingRect()
+
+        window.on_text_editing_finished(QPointF(520, 520), "L", "", "BIZ UDゴシック", 12, "#ff0000")
+        text_ann = window.model.annotations[-1]
+        window.on_property_changed(text_ann.id, {"has_leader": True})
+        window.on_canvas_item_points_updated(text_ann.id, [QPointF(520, 520), QPointF(595, 595)])
+
+        t_rect = ClipboardService.compute_annotation_bounding_rect(text_ann)
+        assert t_rect is not None
+        assert t_rect.left() <= 595.0 <= t_rect.right()
+        assert t_rect.top() <= 595.0 <= t_rect.bottom()
+
+        _select_ids(window, [text_ann.id])
+        send_key(window, Qt.Key_C, Qt.ControlModifier)
+        send_key(window, Qt.Key_V, Qt.ControlModifier)
+
+        pasted_text = window.model.annotations[-1]
+        assert (pasted_text.points[1] - pasted_text.points[0]) == QPointF(75, 75)
+        pasted_rect = ClipboardService.compute_annotation_bounding_rect(pasted_text)
+        assert pasted_rect is not None
+        assert page_rect.left() <= pasted_rect.left()
+        assert pasted_rect.right() <= page_rect.right()
+        assert page_rect.top() <= pasted_rect.top()
+        assert pasted_rect.bottom() <= page_rect.bottom()
+        assert page_rect.left() <= pasted_text.points[1].x() <= page_rect.right()
+        assert page_rect.top() <= pasted_text.points[1].y() <= page_rect.bottom()
+
+        window.on_paste_at(QPointF(200, 200))
+        pasted_at = window.model.annotations[-1]
+        at_rect = ClipboardService.compute_annotation_bounding_rect(pasted_at)
+        assert at_rect is not None
+        assert at_rect.center().x() == pytest.approx(200.0)
+        assert at_rect.center().y() == pytest.approx(200.0)
+
+        arc = Annotation("arc")
+        arc.points = [QPointF(100, 100)]
+        arc.radius_px = 50.0
+        arc.drag_angle = 0.0
+        arc.arc_span = 30.0
+        arc.center_marker = "cross"
+        arc.show_radial_line = False
+        arc_rect = ClipboardService.compute_annotation_bounding_rect(arc)
+        assert arc_rect is not None
+        assert arc_rect.left() <= 100.0 <= arc_rect.right()
+        assert arc_rect.top() <= 100.0 <= arc_rect.bottom()
+
+    def test_label_editing_mode_guards_clipboard_and_context_menu(self, window, monkeypatch):
+        """ラベル位置調整モード中はクリップボード操作がガードされ、右クリックメニューにも表示されない"""
+        window.model.set_calibration_by_ratio(100, dpi=150.0, page_num=0, all_pages=False, total_pages=3)
+        line_ann = window._add_to_model("line", [QPointF(50, 50), QPointF(200, 50)])
+        window.canvas_controller.render_single_annotation(line_ann)
+        window.on_calculate_requested(line_ann.id)
+
+        _select_ids(window, [line_ann.id])
+        window.copy()
+        assert window.canvas_controller.can_paste() is True
+
+        captured_menus = []
+
+        class FakeMenu(QMenu):
+            def exec(self, *args, **kwargs):
+                captured_menus.append(self)
+                return None
+
+        monkeypatch.setattr("firereview.ui.canvas.view.QMenu", FakeMenu)
+
+        window.canvas.start_label_editing(line_ann.id)
+        assert window.canvas.editing_label_item_id == line_ann.id
+        assert window.canvas_controller.can_copy_or_cut() is False
+        assert window.canvas_controller.can_paste() is False
+        assert window.canvas_controller.copy_annotations() is False
+        assert window.canvas_controller.cut_annotations() is False
+        assert window.canvas_controller.paste_annotations() == []
+
+        window.canvas._show_object_context_menu(QPointF(0, 0).toPoint(), line_ann.id)
+        assert len(captured_menus) == 1
+        menu_texts = [a.text() for a in captured_menus[-1].actions() if a.text()]
+        assert "📋 コピー" not in menu_texts
+        assert "✂️ 切り取り" not in menu_texts
+
+        window.canvas.end_label_editing()
+        _select_ids(window, [line_ann.id])
+        assert window.canvas_controller.can_copy_or_cut() is True
+        assert window.canvas_controller.can_paste() is True
+
+    def test_single_add_undo_and_remove_redo_sync_remaining_selection(self, window):
+        """単一AddCommand.undo / RemoveCommand.redo 後に残存選択状態とパネルが同期する"""
+        window.on_marker_complete(QPointF(80, 80))
+        m1 = window.model.annotations[0]
+
+        # 1. 単一貼付(m2)後にm1と複数選択し、Undoでm1単一選択へ同期される
+        _select_ids(window, [m1.id])
+        send_key(window, Qt.Key_C, Qt.ControlModifier)
+        send_key(window, Qt.Key_V, Qt.ControlModifier)
+        m2 = window.model.annotations[1]
+
+        _select_ids(window, [m1.id, m2.id])
+        assert window.prop_panel.type_title.text() == "複数選択中 (2件)"
+
+        window.undo()
+        assert [a.id for a in window.model.annotations] == [m1.id]
+        assert window.canvas.get_selected_annotation_ids() == [m1.id]
+        assert window.prop_panel.current_item_id == m1.id
+        assert window.navigator.selected_ids == {m1.id}
+
+        # 2. 別ページへの単一貼付後、Page 0でm1選択中にUndoしてページ遷移してもパネル選択が残留しない
+        window.go_to_page(1)
+        pasted_p1 = window.canvas_controller.paste_annotations()
+        assert len(pasted_p1) == 1
+
+        window.go_to_page(0)
+        _select_ids(window, [m1.id])
+        assert window.prop_panel.current_item_id == m1.id
+
+        window.undo()
+        assert window.current_page == 1
+        assert [a for a in window.model.annotations if a.page_num == 1] == []
+        assert window.canvas.get_selected_annotation_ids() == []
+        assert window.prop_panel.current_item_id is None
+        assert window.navigator.selected_ids == set()
+
+        # 3. 単一切り取り(RemoveCommand)のUndo後に複数選択し、Redoで残存単一選択へ同期される
+        window.go_to_page(0)
+        window.on_marker_complete(QPointF(160, 80))
+        m4 = [a for a in window.model.annotations if a.page_num == 0 and a.id != m1.id][0]
+        _select_ids(window, [m4.id])
+        send_key(window, Qt.Key_X, Qt.ControlModifier)
+        window.undo()
+
+        _select_ids(window, [m1.id, m4.id])
+        assert window.prop_panel.type_title.text() == "複数選択中 (2件)"
+
+        window.redo()
+        assert [a.id for a in window.model.annotations if a.page_num == 0] == [m1.id]
+        assert window.canvas.get_selected_annotation_ids() == [m1.id]
+        assert window.prop_panel.current_item_id == m1.id
+        assert window.navigator.selected_ids == {m1.id}
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            {"version": 1, "annotations": [{"type": "unknown", "points": [[10, 10]]}]},
+            {"version": 1, "annotations": [{"type": "marker", "points": "bad"}]},
+            {"version": 1, "annotations": [{"type": "line", "points": [[10, 10]]}]},
+            {"version": 1, "annotations": [{"type": "cloud", "points": [[10, 10], [20, 20]]}]},
+            {"version": True, "annotations": [{"type": "marker", "points": [[10, 10]]}]},
+            {"version": 1, "source_page": "abc", "annotations": [{"type": "marker", "points": [[10, 10]]}]},
+            {"version": 1, "annotations": [{"type": "marker", "points": [[10, 10]], "label_offset": [10]}]},
+            {"version": 1, "annotations": [{"type": "circle", "points": [[10, 10]], "radius_px": "bad"}]},
+            {"version": 1, "annotations": [{"type": "circle", "points": [[10, 10]], "radius_px": True}]},
+        ],
+    )
+    def test_malformed_custom_mime_payload_is_safely_rejected(self, window, payload):
+        """破損・改変されたカスタムMIMEペイロードを検証で弾き、貼り付け時に例外を起こさない"""
+        raw = json.dumps(payload).encode("utf-8")
+        assert ClipboardService.deserialize_payload(raw) is None
+
+        mime = QMimeData()
+        mime.setData(CLIPBOARD_MIME_TYPE, QByteArray(raw))
+        QApplication.clipboard().setMimeData(mime)
+
+        assert window.canvas_controller.can_paste() is False
+        assert window.canvas_controller.paste_annotations() == []
+        assert len(window.model.annotations) == 0

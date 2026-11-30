@@ -29,6 +29,14 @@ def _clone_value(val: Any) -> Any:
     return val
 
 
+def _sync_canvas_selection(controller) -> None:
+    """削除・Undo後にキャンバス上の残存選択状態をパネル類へ同期する"""
+    if hasattr(controller.canvas, "get_selected_annotation_ids"):
+        controller.on_selection_changed(
+            controller.canvas.get_selected_annotation_ids()
+        )
+
+
 class AddCommand(QUndoCommand):
     """注釈追加の履歴コマンド"""
 
@@ -69,6 +77,7 @@ class AddCommand(QUndoCommand):
     def undo(self):
         self.controller._ensure_page(self.annotation.page_num)
         self.controller._remove_annotation_internal(self.annotation.id)
+        _sync_canvas_selection(self.controller)
 
 
 class RemoveCommand(QUndoCommand):
@@ -95,6 +104,7 @@ class RemoveCommand(QUndoCommand):
             self.controller._ensure_page(self.annotation.page_num)
 
         self.controller._remove_annotation_internal(self.annotation.id)
+        _sync_canvas_selection(self.controller)
 
     def undo(self):
         self.controller._ensure_page(self.annotation.page_num)
@@ -360,10 +370,7 @@ class BatchRemoveCommand(QUndoCommand):
         for _idx, ann in self.entries:
             self.controller._remove_annotation_internal(ann.id)
 
-        if hasattr(self.controller.canvas, "get_selected_annotation_ids"):
-            self.controller.on_selection_changed(
-                self.controller.canvas.get_selected_annotation_ids()
-            )
+        _sync_canvas_selection(self.controller)
 
     def undo(self):
         if not self.entries:
@@ -445,7 +452,4 @@ class BatchAddCommand(QUndoCommand):
         for ann in reversed(self.annotations):
             self.controller._remove_annotation_internal(ann.id)
 
-        if hasattr(self.controller.canvas, "get_selected_annotation_ids"):
-            self.controller.on_selection_changed(
-                self.controller.canvas.get_selected_annotation_ids()
-            )
+        _sync_canvas_selection(self.controller)

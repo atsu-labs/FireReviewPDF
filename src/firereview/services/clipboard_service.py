@@ -10,13 +10,98 @@ from typing import Any, Dict, List, Optional, Tuple
 from PySide6.QtCore import QByteArray, QMimeData, QPointF, QRectF
 from PySide6.QtGui import QFont, QFontMetricsF, QPainterPath
 
-from firereview.models import Annotation, BaseAnnotation, DrawingModel
+from firereview.models import ANNOTATION_REGISTRY, Annotation, BaseAnnotation, DrawingModel
 from firereview.services.measurement_service import MeasurementService
 
 CLIPBOARD_MIME_TYPE = "application/x-firereview-annotations+json"
 CLIPBOARD_FORMAT_VERSION = 1
 DEFAULT_PASTE_OFFSET = QPointF(20.0, 20.0)
 MEASURABLE_TYPES = ("line", "polyline", "polygon", "circle", "arc")
+_MIN_POINTS_BY_TYPE = {
+    "line": 2,
+    "polyline": 1,
+    "polygon": 3,
+    "cloud": 3,
+    "circle": 1,
+    "arc": 1,
+    "text": 1,
+    "marker": 1,
+    "legend": 1,
+}
+_NUMERIC_ANNOTATION_FIELDS = (
+    "radius_px",
+    "drag_angle",
+    "arc_span",
+    "real_value",
+    "font_size",
+    "line_width",
+    "stroke_opacity",
+    "fill_opacity",
+    "border_width",
+)
+
+
+def _is_finite_number(val: Any) -> bool:
+    """bool を除外し、有限な int/float 数値か判定する"""
+    return (
+        not isinstance(val, bool)
+        and isinstance(val, (int, float))
+        and math.isfinite(float(val))
+    )
+
+
+def _is_valid_point_data(pt: Any) -> bool:
+    """シリアライズ済み座標点 [x, y] が妥当な数値ペアか判定する"""
+    return (
+        isinstance(pt, (list, tuple))
+        and len(pt) == 2
+        and _is_finite_number(pt[0])
+        and _is_finite_number(pt[1])
+    )
+
+
+def _is_valid_annotation_dict(item: Any) -> bool:
+    """クリップボード内の単一注釈辞書が安全な形式か検証する"""
+    if not isinstance(item, dict):
+        return False
+
+    ann_type = item.get("type")
+    if not isinstance(ann_type, str) or ann_type not in ANNOTATION_REGISTRY:
+        return False
+
+    points = item.get("points")
+    min_pts = _MIN_POINTS_BY_TYPE.get(ann_type, 1)
+    if not isinstance(points, list) or len(points) < min_pts:
+        return False
+    if not all(_is_valid_point_data(pt) for pt in points):
+        return False
+
+    if "label_offset" in item and item["label_offset"] is not None:
+        if not _is_valid_point_data(item["label_offset"]):
+            return False
+
+    for field in _NUMERIC_ANNOTATION_FIELDS:
+        if field in item and item[field] is not None and not _is_finite_number(item[field]):
+            return False
+
+    if "page_num" in item and item["page_num"] is not None:
+        page_val = item["page_num"]
+        if isinstance(page_val, bool) or not isinstance(page_val, int):
+            return False
+
+    return True
+
+
+def _is_usable_rect(rect: Optional[QRectF]) -> bool:
+    """幅・高さが 0 の線や点を含め、有限かつ非負サイズの QRectF か判定する"""
+    if rect is None:
+        return False
+    vals = (rect.left(), rect.top(), rect.width(), rect.height())
+    return (
+        all(math.isfinite(v) for v in vals)
+        and rect.width() >= 0.0
+        and rect.height() >= 0.0
+    )
 
 
 def _to_qpointf(pt: Any) -> QPointF:
@@ -28,7 +113,7 @@ def _to_qpointf(pt: Any) -> QPointF:
 
 def _merge_rects(rects: List[QRectF]) -> Optional[QRectF]:
     """有効な QRectF リストの外接矩形（幅・高さが 0 の線や点を含む）を結合して返す"""
-    valid = [r for r in rects if r is not None and r.isValid()]
+    valid = [r for r in rects if _is_usable_rect(r)]
     if not valid:
         return None
     min_x = min(r.left() for r in valid)
@@ -80,12 +165,26 @@ class ClipboardService:
 
         if not isinstance(data, dict):
             return None
-        if data.get("version") != cls.FORMAT_VERSION:
+        version = data.get("version")
+        if isinstance(version, bool) or version != cls.FORMAT_VERSION:
             return None
+        if "source_page" in data:
+            source_page = data["source_page"]
+            if isinstance(source_page, bool) or not isinstance(source_page, int):
+                return None
+        if "source_doc_id" in data and data["source_doc_id"] is not None:
+            if not isinstance(data["source_doc_id"], str):
+                return None
+        if "token" in data and data["token"] is not None:
+            if not isinstance(data["token"], str):
+                return None
+        if "is_cut" in data and not isinstance(data["is_cut"], bool):
+            return None
+
         annotations = data.get("annotations")
         if not isinstance(annotations, list) or not annotations:
             return None
-        if not all(isinstance(item, dict) for item in annotations):
+        if not all(_is_valid_annotation_dict(item) for item in annotations):
             return None
         return data
 
@@ -182,7 +281,9 @@ class ClipboardService:
                     center.y() + r * math.sin(mid_rad),
                 )
                 path.lineTo(mid_pt)
-            rects = [path.boundingRect()]
+            rects = []
+            if not path.isEmpty():
+                rects.append(path.boundingRect())
             if center_marker:
                 rects.append(QRectF(center.x(), center.y(), 0.0, 0.0))
             return _merge_rects(rects)
@@ -245,8 +346,7 @@ class ClipboardService:
     ) -> QPointF:
         """移動後の外接矩形がページ境界内に収まるよう移動量を補正する"""
         if (
-            group_rect is None
-            or not group_rect.isValid()
+            not _is_usable_rect(group_rect)
             or bounds_rect is None
             or bounds_rect.isEmpty()
         ):
@@ -288,11 +388,18 @@ class ClipboardService:
         """クリップボード辞書リストから貼付用の新規注釈オブジェクト群を生成する"""
         clones: List[BaseAnnotation] = []
         for raw_dict in ann_dicts:
-            ann = Annotation.from_dict(copy.deepcopy(raw_dict))
-            ann.id = str(uuid.uuid4())
-            ann.page_num = int(target_page)
-            ann.label_offset = list(getattr(ann, "label_offset", None) or [0.0, 0.0])
-            cls.translate_annotation(ann, delta)
+            try:
+                ann = Annotation.from_dict(copy.deepcopy(raw_dict))
+                ann.id = str(uuid.uuid4())
+                ann.page_num = int(target_page)
+                raw_offset = getattr(ann, "label_offset", None)
+                if isinstance(raw_offset, (list, tuple)) and len(raw_offset) == 2:
+                    ann.label_offset = [float(raw_offset[0]), float(raw_offset[1])]
+                else:
+                    ann.label_offset = [0.0, 0.0]
+                cls.translate_annotation(ann, delta)
+            except (TypeError, ValueError, KeyError, IndexError):
+                return []
 
             if ann.type in MEASURABLE_TYPES and getattr(ann, "is_calculated", False):
                 if is_target_calibrated and target_scale_factor > 0:
