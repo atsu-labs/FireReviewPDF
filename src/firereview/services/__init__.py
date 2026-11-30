@@ -5,6 +5,11 @@ from .pdf_handler import PDFHandler
 from .project_store import load_project, save_project
 from .document_manager import DocumentManager
 from .measurement_service import MeasurementService
+from .clipboard_service import (
+    ClipboardService,
+    CLIPBOARD_MIME_TYPE,
+    CLIPBOARD_FORMAT_VERSION,
+)
 
 __all__ = [
     "export_pdf_document",
@@ -13,4 +18,7 @@ __all__ = [
     "save_project",
     "DocumentManager",
     "MeasurementService",
+    "ClipboardService",
+    "CLIPBOARD_MIME_TYPE",
+    "CLIPBOARD_FORMAT_VERSION",
 ]

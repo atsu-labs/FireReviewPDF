@@ -360,6 +360,11 @@ class BatchRemoveCommand(QUndoCommand):
         for _idx, ann in self.entries:
             self.controller._remove_annotation_internal(ann.id)
 
+        if hasattr(self.controller.canvas, "get_selected_annotation_ids"):
+            self.controller.on_selection_changed(
+                self.controller.canvas.get_selected_annotation_ids()
+            )
+
     def undo(self):
         if not self.entries:
             return
@@ -385,3 +390,62 @@ class BatchRemoveCommand(QUndoCommand):
             self.controller.update_marker_summary()
         self.controller.update_object_panel()
         self.controller.document_manager.set_dirty(True)
+
+
+class BatchAddCommand(QUndoCommand):
+    """複数注釈の一括追加の履歴コマンド"""
+
+    def __init__(
+        self,
+        controller,
+        annotations: List[BaseAnnotation],
+        render_on_first_redo: bool = True,
+        description: str = "複数注釈の追加",
+    ):
+        super().__init__(description)
+        self.controller = controller
+        self.annotations = list(annotations)
+        self.render_on_first_redo = render_on_first_redo
+        self._first_redo = True
+
+    def redo(self):
+        first = self._first_redo
+        self._first_redo = False
+        if not self.annotations:
+            return
+
+        if not first:
+            self.controller._ensure_page(self.annotations[0].page_num)
+
+        has_marker_or_legend = False
+        should_render = self.render_on_first_redo or not first
+        ann_items = getattr(self.controller.canvas, "annotation_items", None)
+
+        for ann in self.annotations:
+            if ann not in self.controller.model.annotations:
+                self.controller.model.annotations.append(ann)
+
+            if should_render and self.controller.current_page == ann.page_num:
+                if not isinstance(ann_items, dict) or ann.id not in ann_items:
+                    self.controller.render_single_annotation(ann)
+
+            if ann.type in ("marker", "legend"):
+                has_marker_or_legend = True
+
+        if has_marker_or_legend:
+            self.controller.update_marker_summary()
+        self.controller.update_object_panel()
+        self.controller.document_manager.set_dirty(True)
+
+    def undo(self):
+        if not self.annotations:
+            return
+        self.controller._ensure_page(self.annotations[0].page_num)
+
+        for ann in reversed(self.annotations):
+            self.controller._remove_annotation_internal(ann.id)
+
+        if hasattr(self.controller.canvas, "get_selected_annotation_ids"):
+            self.controller.on_selection_changed(
+                self.controller.canvas.get_selected_annotation_ids()
+            )

@@ -7,6 +7,7 @@ from .undo_commands import (
     RemoveCommand,
     MoveCommand,
     PropertyChangeCommand,
+    BatchAddCommand,
     BatchMoveCommand,
     BatchRemoveCommand,
 )
@@ -18,6 +19,7 @@ __all__ = [
     "RemoveCommand",
     "MoveCommand",
     "PropertyChangeCommand",
+    "BatchAddCommand",
     "BatchMoveCommand",
     "BatchRemoveCommand",
 ]

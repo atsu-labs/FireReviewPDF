@@ -1,9 +1,12 @@
+import copy
+import uuid
 from typing import Any, Callable, Dict, Optional
 from PySide6.QtCore import QPointF
 from PySide6.QtGui import QUndoStack
-from PySide6.QtWidgets import QMessageBox
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from firereview.models import Annotation, BaseAnnotation
+from firereview.services.clipboard_service import ClipboardService
 from firereview.services.document_manager import DocumentManager
 from firereview.services.measurement_service import MeasurementService
 from firereview.controllers.tool_controller import ToolController
@@ -12,6 +15,7 @@ from firereview.controllers.undo_commands import (
     RemoveCommand,
     MoveCommand,
     PropertyChangeCommand,
+    BatchAddCommand,
     BatchMoveCommand,
     BatchRemoveCommand,
     _clone_points,
@@ -54,6 +58,9 @@ class CanvasController:
         self.parent_widget = parent_widget
 
         self._tracked_model_id = id(self.document_manager.model)
+        self._doc_clipboard_id = str(uuid.uuid4())
+        self._paste_state: Dict[str, Any] = {"token": None, "page": None, "count": 0}
+        self._clipboard_provider: Optional[Callable[[], Any]] = None
         self.document_manager.document_changed.connect(self._on_document_changed)
 
     def _on_document_changed(self):
@@ -61,6 +68,8 @@ class CanvasController:
         current_model_id = id(self.document_manager.model)
         if current_model_id != self._tracked_model_id:
             self._tracked_model_id = current_model_id
+            self._doc_clipboard_id = str(uuid.uuid4())
+            self._paste_state = {"token": None, "page": None, "count": 0}
             self.undo_stack.clear()
 
     @property
@@ -658,6 +667,226 @@ class CanvasController:
                 BatchRemoveCommand(self, entries, description="複数注釈の削除")
             )
             self.on_selection_cleared()
+
+    # --- コピー / 切り取り / 貼り付け操作 ---
+    def _get_clipboard(self):
+        if self._clipboard_provider is not None:
+            return self._clipboard_provider()
+        return QApplication.clipboard()
+
+    def _is_canvas_busy_for_clipboard(self) -> bool:
+        """作図途中・頂点編集・個別編集・テキスト編集中など、クリップボード操作をガードすべき状態か判定する"""
+        if getattr(self.canvas, "editing_node_item_id", None):
+            return True
+        if getattr(self.canvas, "active_edit_mode", False):
+            return True
+        if (
+            hasattr(self.canvas, "get_active_text_editor_item")
+            and self.canvas.get_active_text_editor_item() is not None
+        ):
+            return True
+        if getattr(self.canvas, "editing_text_item", None) is not None:
+            return True
+        if (
+            bool(getattr(self.canvas, "temp_points", None))
+            or getattr(self.canvas, "drag_start", None) is not None
+        ):
+            return True
+        return False
+
+    def can_copy_or_cut(self) -> bool:
+        """現在コピー・切り取りを実行可能な状態か返す"""
+        if not self.canvas or self._is_canvas_busy_for_clipboard():
+            return False
+        if not hasattr(self.canvas, "get_selected_annotation_ids"):
+            return False
+        return bool(self.canvas.get_selected_annotation_ids())
+
+    def can_paste(self) -> bool:
+        """現在貼り付けを実行可能な状態か返す"""
+        if not self.canvas or self._is_canvas_busy_for_clipboard():
+            return False
+        if getattr(self.canvas, "background_item", None) is None:
+            return False
+        return ClipboardService.has_valid_annotations(self._get_clipboard())
+
+    def copy_annotations(self, item_ids: Optional[list] = None) -> bool:
+        """選択中または指定IDの注釈をOSクリップボードへコピーする"""
+        if not self.canvas or self._is_canvas_busy_for_clipboard():
+            return False
+
+        if item_ids is not None:
+            ids = list(item_ids)
+        elif hasattr(self.canvas, "get_selected_annotation_ids"):
+            ids = self.canvas.get_selected_annotation_ids()
+        else:
+            ids = []
+
+        if not ids:
+            return False
+
+        target_set = set(ids)
+        target_anns = [ann for ann in self.model.annotations if ann.id in target_set]
+        if not target_anns:
+            return False
+
+        token = ClipboardService.write_to_clipboard(
+            self._get_clipboard(),
+            target_anns,
+            source_doc_id=self._doc_clipboard_id,
+            source_page=self.current_page,
+            is_cut=False,
+        )
+        if token is None:
+            return False
+        self._paste_state = {"token": None, "page": None, "count": 0}
+        return True
+
+    def cut_annotations(self, item_ids: Optional[list] = None) -> bool:
+        """選択中または指定IDの注釈をOSクリップボードへ切り取る（Undo対応）"""
+        if not self.canvas or self._is_canvas_busy_for_clipboard():
+            return False
+
+        if item_ids is not None:
+            ids = list(item_ids)
+        elif hasattr(self.canvas, "get_selected_annotation_ids"):
+            ids = self.canvas.get_selected_annotation_ids()
+        else:
+            ids = []
+
+        if not ids:
+            return False
+
+        target_set = set(ids)
+        entries = [
+            (idx, ann)
+            for idx, ann in enumerate(self.model.annotations)
+            if ann.id in target_set
+        ]
+        if not entries:
+            return False
+
+        token = ClipboardService.write_to_clipboard(
+            self._get_clipboard(),
+            [ann for _idx, ann in entries],
+            source_doc_id=self._doc_clipboard_id,
+            source_page=self.current_page,
+            is_cut=True,
+        )
+        if token is None:
+            return False
+        self._paste_state = {"token": None, "page": None, "count": 0}
+
+        if len(entries) == 1:
+            idx, ann = entries[0]
+            self.undo_stack.push(
+                RemoveCommand(self, ann, index=idx, description="注釈の切り取り")
+            )
+        else:
+            self.undo_stack.push(
+                BatchRemoveCommand(self, entries, description="複数注釈の切り取り")
+            )
+
+        if hasattr(self.canvas, "scene") and self.canvas.scene:
+            self.canvas.scene.clearSelection()
+        self.on_selection_cleared()
+        return True
+
+    def paste_annotations(self, target_scene_pos: Optional[QPointF] = None) -> list:
+        """OSクリップボードから現在ページへ注釈を貼り付ける（Undo対応）"""
+        if not self.can_paste():
+            return []
+
+        payload = ClipboardService.read_from_clipboard(self._get_clipboard())
+        if not payload:
+            return []
+
+        preview_anns = [
+            Annotation.from_dict(copy.deepcopy(d)) for d in payload["annotations"]
+        ]
+        group_rect = ClipboardService.compute_group_bounding_rect(preview_anns)
+
+        token = payload.get("token")
+        paste_index = 0
+        if target_scene_pos is not None:
+            if group_rect is not None:
+                raw_delta = target_scene_pos - group_rect.center()
+            else:
+                raw_delta = QPointF(0.0, 0.0)
+        else:
+            is_same_source_page = (
+                payload.get("source_doc_id") == self._doc_clipboard_id
+                and int(payload.get("source_page", -1)) == int(self.current_page)
+            )
+            is_cut = bool(payload.get("is_cut", False))
+            if (
+                token is not None
+                and self._paste_state.get("token") == token
+                and self._paste_state.get("page") == self.current_page
+            ):
+                paste_index = int(self._paste_state.get("count", 0)) + 1
+            else:
+                paste_index = 1 if (is_same_source_page and not is_cut) else 0
+
+            raw_delta = QPointF(
+                ClipboardService.DEFAULT_PASTE_OFFSET.x() * paste_index,
+                ClipboardService.DEFAULT_PASTE_OFFSET.y() * paste_index,
+            )
+
+        bg_item = getattr(self.canvas, "background_item", None)
+        page_rect = bg_item.boundingRect() if bg_item is not None else None
+        final_delta = ClipboardService.clamp_delta_to_rect(
+            group_rect, raw_delta, page_rect
+        )
+
+        clones = ClipboardService.build_pasted_annotations(
+            payload["annotations"],
+            target_page=self.current_page,
+            delta=final_delta,
+            model=self.model,
+            measurement_service=self.measurement_service,
+            is_target_calibrated=self.is_current_page_calibrated_fn(),
+            target_scale_factor=self.get_current_scale_factor_fn(),
+        )
+        if not clones:
+            return []
+
+        # 新規アイテムを操作可能な状態（ItemIsSelectable / ItemIsMovable）で描画するため先に選択ツールへ切替
+        if getattr(self.canvas, "tool_mode", None) != ToolMode.SELECT:
+            self.set_tool_fn(ToolMode.SELECT)
+
+        if len(clones) == 1:
+            self.undo_stack.push(
+                AddCommand(
+                    self,
+                    clones[0],
+                    render_on_first_redo=True,
+                    description="注釈の貼り付け",
+                )
+            )
+        else:
+            self.undo_stack.push(
+                BatchAddCommand(
+                    self,
+                    clones,
+                    render_on_first_redo=True,
+                    description="複数注釈の貼り付け",
+                )
+            )
+
+        pasted_ids = [ann.id for ann in clones]
+        if hasattr(self.canvas, "select_annotations"):
+            self.canvas.select_annotations(pasted_ids)
+        self.on_selection_changed(pasted_ids)
+
+        if target_scene_pos is None:
+            self._paste_state = {
+                "token": token,
+                "page": self.current_page,
+                "count": paste_index,
+            }
+
+        return clones
 
     def on_calculate_requested(self, item_id: str):
         if not self.is_current_page_calibrated_fn():
