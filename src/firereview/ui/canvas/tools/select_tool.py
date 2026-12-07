@@ -347,6 +347,13 @@ class SelectTool(BaseCanvasTool):
 
     def mouse_release(self, event, scene):
         if event.button() == Qt.LeftButton:
+            # 頂点ハンドルのドラッグ中はシーンがハンドルをグラブしている。
+            # ここでイベントを消費すると view がシーンへ release を配送せず、
+            # VertexHandleItem.mouseReleaseEvent（ドラッグ完了の通知）が
+            # 呼ばれなくなるため、シーン側の処理に委ねる。
+            if isinstance(scene.mouseGrabberItem(), VertexHandleItem):
+                return False
+
             # 1. Finish rubberband selection
             if self.rubberband_item is not None and self.rubberband_start_pos is not None:
                 pos = self.canvas.mapToScene(event.pos())
