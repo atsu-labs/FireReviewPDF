@@ -708,7 +708,7 @@ class PDFCanvas(QGraphicsView):
     def keyPressEvent(self, event):
         # 1. Spaceキー押下中の一時パン（テキスト入力中以外）
         if event.key() == Qt.Key_Space and not event.isAutoRepeat():
-            if not getattr(self, "editing_text_item", None):
+            if self.get_active_text_editor_item() is None:
                 self._space_held = True
                 self.setCursor(Qt.OpenHandCursor)
                 event.accept()

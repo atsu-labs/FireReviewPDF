@@ -48,6 +48,7 @@ def window(qtbot, tmp_path):
     qtbot.wait(50)
     yield win
     win.set_dirty(False)
+    win.close()
 
 
 def _add_text_annotation(window, text="テスト注記"):
@@ -124,14 +125,29 @@ class TestBackspaceDuringInplaceEditing:
         assert ann.id not in window.canvas.annotation_items
 
     def test_tool_shortcut_key_types_character_during_inplace_editing(self, qtbot, window):
-        """インプレース編集中にツール切替キー（V）を押してもツールは切り替わらず文字が入力される"""
+        """インプレース編集中に別ツールへの切替キー（T）を押してもツールは切り替わらず文字が入力される"""
         ann = _add_text_annotation(window, "テスト注記")
         item = _start_inplace_editing(qtbot, window, ann)
         assert window.canvas.tool_mode == ToolMode.SELECT
+        tool_changes = []
+        window.canvas.request_tool_change.connect(tool_changes.append)
 
-        _send_key_to_canvas(window.canvas, Qt.Key_V, text="v")
+        _send_key_to_canvas(window.canvas, Qt.Key_T, text="t")
 
+        assert tool_changes == []
         assert window.canvas.tool_mode == ToolMode.SELECT
         assert len(window.model.annotations) == 1
         assert ann.id in window.canvas.annotation_items
-        assert item.toPlainText() == "テスト注記v"
+        assert item.toPlainText() == "テスト注記t"
+
+    def test_space_key_types_space_instead_of_temporary_pan_during_inplace_editing(self, qtbot, window):
+        """インプレース編集中の Space キーは一時パンにならず半角スペースが入力される"""
+        ann = _add_text_annotation(window, "テスト注記")
+        item = _start_inplace_editing(qtbot, window, ann)
+
+        _send_key_to_canvas(window.canvas, Qt.Key_Space, text=" ")
+
+        assert not getattr(window.canvas, "_space_held", False)
+        assert len(window.model.annotations) == 1
+        assert ann.id in window.canvas.annotation_items
+        assert item.toPlainText() == "テスト注記 "
