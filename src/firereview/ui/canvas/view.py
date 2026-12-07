@@ -762,7 +762,9 @@ class PDFCanvas(QGraphicsView):
 
         # 3. Delete / Backspace によるオブジェクト削除
         elif event.key() in [Qt.Key_Delete, Qt.Key_Backspace]:
-            if getattr(self, "editing_text_item", None):
+            # テキスト編集中（新規入力・既存注釈のインプレース編集のいずれも）は
+            # エディタへキーを渡し、注釈オブジェクトを削除しない (#94)
+            if self.get_active_text_editor_item() is not None:
                 super().keyPressEvent(event)
                 return
 
@@ -789,7 +791,8 @@ class PDFCanvas(QGraphicsView):
                 return
 
         # 4. 主要ツールのシングルキー切替（修飾キーなし＆テキスト入力中以外）
-        if event.modifiers() == Qt.NoModifier and not getattr(self, "editing_text_item", None):
+        #    既存注釈のインプレース編集中も文字入力を優先する (#94)
+        if event.modifiers() == Qt.NoModifier and self.get_active_text_editor_item() is None:
             key_map = {
                 Qt.Key_V: ToolMode.SELECT,
                 Qt.Key_H: ToolMode.NONE,  # パン
