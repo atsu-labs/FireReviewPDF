@@ -18,7 +18,7 @@ class LinePdfRenderer(BasePdfRenderer):
             width=ann.line_width * ctx.dpi_factor,
             stroke_opacity=ctx.stroke_opacity,
         )
-        if ann.text:
+        if ann.text and ann.text.strip():
             offset = getattr(ann, "label_offset", None) or [0.0, 0.0]
             offset_pt = fitz.Point(offset[0] * ctx.dpi_factor, offset[1] * ctx.dpi_factor) * ctx.rot_matrix
             mid = (p1 + p2) / 2 + offset_pt
@@ -59,7 +59,7 @@ class PolylinePdfRenderer(BasePdfRenderer):
             if end_marker:
                 ctx.draw_endpoint_marker(pts[-1], pts[-2], end_marker)
 
-        if ann.text and pts:
+        if ann.text and ann.text.strip() and pts:
             offset = getattr(ann, "label_offset", None) or [0.0, 0.0]
             offset_pt = fitz.Point(offset[0] * ctx.dpi_factor, offset[1] * ctx.dpi_factor) * ctx.rot_matrix
             avg_x = sum(pt.x for pt in pts) / len(pts)
@@ -95,7 +95,7 @@ class PolygonPdfRenderer(BasePdfRenderer):
             stroke_opacity=ctx.stroke_opacity,
             fill_opacity=ctx.fill_opacity if _pdf_fill else None,
         )
-        if ann.text:
+        if ann.text and ann.text.strip():
             offset = getattr(ann, "label_offset", None) or [0.0, 0.0]
             offset_pt = fitz.Point(offset[0] * ctx.dpi_factor, offset[1] * ctx.dpi_factor) * ctx.rot_matrix
             avg_x = sum(point.x for point in pts) / len(pts) + offset_pt.x
@@ -146,7 +146,7 @@ class CirclePdfRenderer(BasePdfRenderer):
         if center_marker:
             ctx.draw_center_marker(center, center_marker)
 
-        if ann.text:
+        if ann.text and ann.text.strip():
             offset = getattr(ann, "label_offset", None) or [0.0, 0.0]
             offset_pt = fitz.Point(offset[0] * ctx.dpi_factor, offset[1] * ctx.dpi_factor) * ctx.rot_matrix
             fontsize = ann.font_size * ctx.dpi_factor
@@ -225,7 +225,7 @@ class ArcPdfRenderer(BasePdfRenderer):
         if center_marker:
             ctx.draw_center_marker(center, center_marker)
 
-        if ann.text and radius > 0:
+        if ann.text and ann.text.strip() and radius > 0:
             offset = getattr(ann, "label_offset", None) or [0.0, 0.0]
             offset_pt = fitz.Point(offset[0] * ctx.dpi_factor, offset[1] * ctx.dpi_factor) * ctx.rot_matrix
             mid_rad = math.radians(drag_angle_pdf)

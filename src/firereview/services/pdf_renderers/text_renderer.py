@@ -11,11 +11,28 @@ class TextPdfRenderer(BasePdfRenderer):
         if not ann.points:
             return
 
+        raw_text = ann.text or ""
+        has_visible_text = bool(raw_text.strip())
+        has_border = getattr(ann, "has_border", False)
+        has_leader = getattr(ann, "has_leader", False)
+
+        # 可視テキストも枠線・引出線もない場合は描画・フォント登録を行わない
+        if not has_visible_text and not has_border and not has_leader:
+            return
+
         pos = ctx.to_pdf_pt(ann.points[0])
         fontsize = ann.font_size * ctx.dpi_factor
-        dy = ctx.get_baseline_shift(ann.font_size)
-        lines = (ann.text or "").split('\n')
-        font_obj = get_font_object(ctx.page_font)
+        lines = raw_text.split('\n')
+
+        if has_visible_text:
+            page_font = ctx.page_font
+            dy = ctx.get_baseline_shift(ann.font_size, page_font=page_font)
+            font_obj = get_font_object(page_font)
+        else:
+            # 枠線・引出線のみ描画する場合はページへのフォント埋め込みを行わずに寸法だけ算出する
+            metric_font = ctx._page_font or "bizudgothic"
+            font_obj = get_font_object(metric_font)
+
         line_spacing_ratio = (
             (font_obj.ascender - font_obj.descender)
             if hasattr(font_obj, "ascender") and hasattr(font_obj, "descender") and (font_obj.ascender - font_obj.descender) > 0
@@ -23,20 +40,20 @@ class TextPdfRenderer(BasePdfRenderer):
         )
         line_height = fontsize * line_spacing_ratio
 
-        for i, line in enumerate(lines):
-            dy_pt = fitz.Point(0, dy + i * line_height) * ctx.rot_matrix
-            ctx.page.insert_text(
-                pos + dy_pt,
-                line,
-                color=ctx.color,
-                fontsize=fontsize,
-                fontname=ctx.page_font,
-                fill_opacity=ctx.stroke_opacity,
-                rotate=ctx.page_rotation,
-            )
-
-        has_border = getattr(ann, "has_border", False)
-        has_leader = getattr(ann, "has_leader", False)
+        if has_visible_text:
+            for i, line in enumerate(lines):
+                if not line.strip():
+                    continue
+                dy_pt = fitz.Point(0, dy + i * line_height) * ctx.rot_matrix
+                ctx.page.insert_text(
+                    pos + dy_pt,
+                    line,
+                    color=ctx.color,
+                    fontsize=fontsize,
+                    fontname=page_font,
+                    fill_opacity=ctx.stroke_opacity,
+                    rotate=ctx.page_rotation,
+                )
 
         if has_border or has_leader:
             b_color_value = QColor(getattr(ann, "border_color", "#ff0000"))
