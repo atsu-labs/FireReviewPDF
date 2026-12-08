@@ -591,6 +591,12 @@ class MainWindow(QMainWindow):
         self.shortcut_redo_shift_z = QShortcut(QKeySequence("Ctrl+Shift+Z"), self)
         self.shortcut_redo_shift_z.activated.connect(self.redo)
 
+    def _get_active_canvas_text_editor(self):
+        """キャンバス上で現在テキスト編集中の CustomTextItem を返す（編集中でなければ None）"""
+        if hasattr(self, "canvas") and hasattr(self.canvas, "get_active_text_editor_item"):
+            return self.canvas.get_active_text_editor_item()
+        return getattr(self.canvas, "editing_text_item", None) if hasattr(self, "canvas") else None
+
     def undo(self):
         """直前の操作を取り消す (Ctrl+Z)"""
         from PySide6.QtWidgets import QLineEdit
@@ -598,11 +604,12 @@ class MainWindow(QMainWindow):
         if isinstance(focus, QLineEdit) and focus.isUndoAvailable():
             focus.undo()
             return
-        if getattr(self.canvas, "editing_text_item", None) is not None:
-            doc = self.canvas.editing_text_item.document()
+        text_editor = self._get_active_canvas_text_editor()
+        if text_editor is not None:
+            doc = text_editor.document()
             if doc and doc.isUndoAvailable():
                 doc.undo()
-                return
+            return
         self.canvas_controller.undo()
 
     def redo(self):
@@ -612,11 +619,12 @@ class MainWindow(QMainWindow):
         if isinstance(focus, QLineEdit) and focus.isRedoAvailable():
             focus.redo()
             return
-        if getattr(self.canvas, "editing_text_item", None) is not None:
-            doc = self.canvas.editing_text_item.document()
+        text_editor = self._get_active_canvas_text_editor()
+        if text_editor is not None:
+            doc = text_editor.document()
             if doc and doc.isRedoAvailable():
                 doc.redo()
-                return
+            return
         self.canvas_controller.redo()
 
     def _update_edit_actions_state(self, *args):
