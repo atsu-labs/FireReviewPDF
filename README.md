@@ -300,6 +300,7 @@ FireReviewPDF/
     ├── test_issue_70_cloud_annotation.py
     ├── test_issue_82_multi_select.py
     ├── test_issue_90_copy_cut_paste.py
+    ├── test_issue_93_text_tool_click.py
     ├── test_issue_94_backspace_inplace_editing.py
     ├── test_measurement_service.py
     ├── test_models.py

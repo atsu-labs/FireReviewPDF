@@ -829,6 +829,7 @@ class PDFCanvas(QGraphicsView):
             
         self.editing_text_item = CustomTextItem("")
         self.editing_text_item.setPos(pos)
+        self.editing_text_item.setZValue(100)  # マーカー(50)・凡例(40)より前面に表示 (#93)
         self.editing_text_item.setDefaultTextColor(QColor(self.current_text_color))
         font = QFont(self.current_text_font)
         font.setPixelSize(self.current_text_size)
