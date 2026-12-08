@@ -11,6 +11,7 @@ class CustomTextItem(QGraphicsTextItem):
         super().__init__(text, parent)
         self.document().setDocumentMargin(0)
         self.document().clearUndoRedoStacks()
+        self._editing_initial_text = None
         self.has_border = False
         self.border_color = QColor("#ff0000")
         self.border_width = 2
@@ -113,9 +114,31 @@ class CustomTextItem(QGraphicsTextItem):
         else:
             super().mouseDoubleClickEvent(event)
 
+    def focusInEvent(self, event):
+        if (
+            (self.textInteractionFlags() & Qt.TextEditorInteraction)
+            and self._editing_initial_text is None
+        ):
+            self._editing_initial_text = self.toPlainText()
+        super().focusInEvent(event)
+
+    def cancel_editing(self):
+        """インプレース編集をキャンセルし、編集前の文字列へ戻してフォーカスを解除する"""
+        if self._editing_initial_text is not None:
+            initial_text = self._editing_initial_text
+            self._editing_initial_text = None
+            if self.toPlainText() != initial_text:
+                self.setPlainText(initial_text)
+                self.update_leader_line()
+                self.update()
+        self.clearFocus()
+        self.setTextInteractionFlags(Qt.NoTextInteraction)
+        self.document().clearUndoRedoStacks()
+
     def focusOutEvent(self, event):
         super().focusOutEvent(event)
         self.setTextInteractionFlags(Qt.NoTextInteraction)
+        self._editing_initial_text = None
         self.editing_finished.emit(self.toPlainText())
         self.document().clearUndoRedoStacks()
 

@@ -722,16 +722,22 @@ class PDFCanvas(QGraphicsView):
                 event.accept()
                 return
 
-            # (2) ラベル移動中
-            if getattr(self, "editing_label_item_id", None):
-                self.end_label_editing()
-                event.accept()
-                return
-
-            # (3) インラインテキスト編集中
+            # (2) テキスト編集中（新規インライン編集／既存注釈のインプレース編集）
             if getattr(self, "editing_text_item", None):
                 self.scene.removeItem(self.editing_text_item)
                 self.editing_text_item = None
+                event.accept()
+                return
+
+            active_text_editor = self.get_active_text_editor_item()
+            if active_text_editor is not None:
+                active_text_editor.cancel_editing()
+                event.accept()
+                return
+
+            # (3) ラベル移動中
+            if getattr(self, "editing_label_item_id", None):
+                self.end_label_editing()
                 event.accept()
                 return
 
