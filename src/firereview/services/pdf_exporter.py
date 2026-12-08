@@ -115,11 +115,22 @@ def export_pdf_document(
         export_doc = fitz.open(model.pdf_path)
         registered_page_fonts = {}
 
+        # 出力対象ページの事前検証（対象外ページの描画・フォント登録をスキップするため先行評価）
+        valid_indices = None
+        target_page_set = None
+        if page_indices is not None:
+            valid_indices = [p for p in page_indices if 0 <= p < len(export_doc)]
+            if not valid_indices:
+                raise PdfExportError("指定された出力対象ページが存在しません。")
+            target_page_set = set(valid_indices)
+
         # 背景不透明度の適用（1.0未満 かつ apply_bg_opacity がTrueの場合、白マスクを重畳して背景をフェード）
         bg_opacity = getattr(model, "bg_opacity", 1.0)
         if apply_bg_opacity and bg_opacity < 0.999:
             white_opacity = max(0.0, min(1.0, 1.0 - bg_opacity))
-            for page in export_doc:
+            for page_idx, page in enumerate(export_doc):
+                if target_page_set is not None and page_idx not in target_page_set:
+                    continue
                 page.draw_rect(
                     page.rect,
                     fill=(1, 1, 1),
@@ -128,37 +139,45 @@ def export_pdf_document(
                 )
 
         for ann in model.annotations:
-            if ann.page_num >= len(export_doc):
+            if ann.page_num < 0 or ann.page_num >= len(export_doc):
                 continue
-
-            page = export_doc[ann.page_num]
-
-            font_family_str = getattr(ann, "font_family", "BIZ UDゴシック")
-            page_font = get_or_register_font(
-                page, ann.page_num, font_family_str, getattr(ann, "text", ""), ann.type, registered_page_fonts
-            )
+            if target_page_set is not None and ann.page_num not in target_page_set:
+                continue
 
             renderer = get_renderer(ann.type)
             if renderer is None:
                 continue
+
+            page = export_doc[ann.page_num]
+            font_family_str = getattr(ann, "font_family", "BIZ UDゴシック")
+            ann_text = getattr(ann, "text", "")
+
+            # 実際にテキストを描画するタイミングまでフォント登録を遅延させる
+            def _resolve_font(
+                p=page,
+                p_num=ann.page_num,
+                family=font_family_str,
+                text=ann_text,
+                a_type=ann.type,
+            ) -> str:
+                return get_or_register_font(
+                    p, p_num, family, text, a_type, registered_page_fonts
+                )
 
             ctx = PdfRenderContext(
                 page=page,
                 page_num=ann.page_num,
                 model=model,
                 dpi_factor=dpi_factor,
-                page_font=page_font,
+                page_font=None,
                 ann=ann,
+                font_resolver=_resolve_font,
             )
             renderer.render(ctx, ann)
 
         # 指定ページのみの抽出（Issue #65）
-        if page_indices is not None:
-            valid_indices = [p for p in page_indices if 0 <= p < len(export_doc)]
-            if valid_indices:
-                export_doc.select(valid_indices)
-            else:
-                raise PdfExportError("指定された出力対象ページが存在しません。")
+        if valid_indices is not None:
+            export_doc.select(valid_indices)
 
         # 各ページ辞書に RGB 透過グループ（Transparency Group）を明示設定（Issue #80）
         # Acrobat Reader のタイルキャッシュ生成時に CMYK ブレンドで注釈色がくすむ問題を防止

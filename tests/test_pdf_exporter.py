@@ -307,3 +307,247 @@ class TestPdfAtomicExportAndLocking:
         out_doc.close()
         assert os.path.exists(out_path)
 
+
+class TestPdfLazyFontEmbedding:
+    """Issue #92: テキストを含まない注釈書き出し時の未使用フォント埋め込み防止テスト"""
+
+    @staticmethod
+    def _create_blank_pdf(path: str, pages: int = 1) -> None:
+        doc = fitz.open()
+        for _ in range(pages):
+            doc.new_page(width=595, height=842)
+        doc.save(path)
+        doc.close()
+
+    def test_export_no_text_annotations_does_not_embed_font_or_bloat_size(self, tmp_path):
+        """テキストを含まない注釈のみのページを書き出した際、フォントが埋め込まれずサイズ肥大化しないこと"""
+        src_path = str(tmp_path / "src_5pages.pdf")
+        self._create_blank_pdf(src_path, pages=5)
+
+        model = DrawingModel()
+        model.pdf_path = src_path
+
+        # 1ページ目にテキストなし各種注釈を配置
+        rect = Annotation("polygon")
+        rect.page_num = 0
+        rect.points = [QPointF(50, 50), QPointF(200, 50), QPointF(200, 150), QPointF(50, 150)]
+        rect.color = "#000000"
+        rect.text = ""
+        model.annotations.append(rect)
+
+        marker = Annotation("marker")
+        marker.page_num = 0
+        marker.points = [QPointF(100, 200)]
+        marker.text = "ダミー残存テキスト"  # markerはテキスト描画しない
+        model.annotations.append(marker)
+
+        cloud = Annotation("cloud")
+        cloud.page_num = 0
+        cloud.points = [QPointF(50, 250), QPointF(150, 250), QPointF(150, 320), QPointF(50, 320)]
+        model.annotations.append(cloud)
+
+        line = Annotation("line")
+        line.page_num = 0
+        line.points = [QPointF(50, 360), QPointF(200, 360)]
+        model.annotations.append(line)
+
+        polyline = Annotation("polyline")
+        polyline.page_num = 0
+        polyline.points = [QPointF(50, 400), QPointF(120, 420), QPointF(200, 400)]
+        model.annotations.append(polyline)
+
+        circle = Annotation("circle")
+        circle.page_num = 0
+        circle.points = [QPointF(300, 200)]
+        circle.radius_px = 40.0
+        model.annotations.append(circle)
+
+        arc = Annotation("arc")
+        arc.page_num = 0
+        arc.points = [QPointF(300, 350)]
+        arc.radius_px = 40.0
+        model.annotations.append(arc)
+
+        empty_text = Annotation("text")
+        empty_text.page_num = 0
+        empty_text.points = [QPointF(50, 500)]
+        empty_text.text = ""
+        model.annotations.append(empty_text)
+
+        out_path = str(tmp_path / "out_page1_only.pdf")
+        export_pdf_document(model, out_path, page_indices=[0])
+
+        out_doc = fitz.open(out_path)
+        assert len(out_doc) == 1
+        assert out_doc[0].get_fonts() == []
+        out_doc.close()
+        # 未使用フォント（約3MB）が埋め込まれないため 50KB 未満に収まること
+        assert os.path.getsize(out_path) < 50 * 1024
+
+    def test_export_whitespace_only_text_does_not_embed_font(self, tmp_path):
+        """空白や改行のみのテキスト注釈・図形注釈でフォントが埋め込まれず、枠線等は描画されること"""
+        src_path = str(tmp_path / "src_ws.pdf")
+        self._create_blank_pdf(src_path, pages=1)
+
+        model = DrawingModel()
+        model.pdf_path = src_path
+
+        poly = Annotation("polygon")
+        poly.page_num = 0
+        poly.points = [QPointF(40, 40), QPointF(120, 40), QPointF(120, 120), QPointF(40, 120)]
+        poly.text = "   \n  "
+        model.annotations.append(poly)
+
+        line = Annotation("line")
+        line.page_num = 0
+        line.points = [QPointF(40, 150), QPointF(140, 150)]
+        line.text = "\n"
+        model.annotations.append(line)
+
+        text_plain = Annotation("text")
+        text_plain.page_num = 0
+        text_plain.points = [QPointF(50, 200)]
+        text_plain.text = " \n\t "
+        model.annotations.append(text_plain)
+
+        text_bordered = Annotation("text")
+        text_bordered.page_num = 0
+        text_bordered.points = [QPointF(50, 280), QPointF(120, 320)]
+        text_bordered.text = "\n\n"
+        text_bordered.has_border = True
+        text_bordered.has_leader = True
+        model.annotations.append(text_bordered)
+
+        out_path = str(tmp_path / "out_ws.pdf")
+        export_pdf_document(model, out_path)
+
+        out_doc = fitz.open(out_path)
+        assert out_doc[0].get_fonts() == []
+        # 枠線・引出線および図形が描画されていること
+        assert len(out_doc[0].get_drawings()) > 0
+        out_doc.close()
+
+    def test_export_with_text_and_legend_embeds_font_and_renders_text(self, tmp_path):
+        """テキスト付き図形・テキスト注釈・凡例では従来通りフォントが埋め込まれテキスト描画されること"""
+        src_path = str(tmp_path / "src_text_legend.pdf")
+        self._create_blank_pdf(src_path, pages=1)
+
+        model = DrawingModel()
+        model.pdf_path = src_path
+
+        poly = Annotation("polygon")
+        poly.page_num = 0
+        poly.points = [QPointF(50, 50), QPointF(150, 50), QPointF(150, 120), QPointF(50, 120)]
+        poly.text = "区画A"
+        model.annotations.append(poly)
+
+        text_ann = Annotation("text")
+        text_ann.page_num = 0
+        text_ann.points = [QPointF(50, 200)]
+        text_ann.text = "消火器設置"
+        model.annotations.append(text_ann)
+
+        marker = Annotation("marker")
+        marker.page_num = 0
+        marker.points = [QPointF(200, 200)]
+        marker.color = "#ff1744"
+        model.annotations.append(marker)
+
+        legend = Annotation("legend")
+        legend.page_num = 0
+        legend.points = [QPointF(50, 300)]
+        model.annotations.append(legend)
+
+        out_path = str(tmp_path / "out_text_legend.pdf")
+        export_pdf_document(model, out_path)
+
+        out_doc = fitz.open(out_path)
+        assert len(out_doc[0].get_fonts()) > 0
+        extracted = out_doc[0].get_text()
+        assert "区画A" in extracted
+        assert "消火器設置" in extracted
+        assert "凡例" in extracted
+        out_doc.close()
+
+    def test_export_page_indices_skips_unselected_page_font_registration(self, tmp_path):
+        """page_indices で除外されたページのテキスト注釈ではフォント登録自体が呼ばれないこと"""
+        from unittest.mock import patch
+        from firereview.services import pdf_exporter
+
+        src_path = str(tmp_path / "src_2pages.pdf")
+        self._create_blank_pdf(src_path, pages=2)
+
+        model = DrawingModel()
+        model.pdf_path = src_path
+
+        # ページ0: テキストなし矩形
+        rect = Annotation("polygon")
+        rect.page_num = 0
+        rect.points = [QPointF(50, 50), QPointF(150, 50), QPointF(150, 150), QPointF(50, 150)]
+        model.annotations.append(rect)
+
+        # ページ1: 日本語テキスト注釈
+        text_p1 = Annotation("text")
+        text_p1.page_num = 1
+        text_p1.points = [QPointF(50, 50)]
+        text_p1.text = "2ページ目の注釈"
+        model.annotations.append(text_p1)
+
+        out_path = str(tmp_path / "out_p0_only.pdf")
+        with patch(
+            "firereview.services.pdf_exporter.get_or_register_font",
+            wraps=pdf_exporter.get_or_register_font,
+        ) as mock_register:
+            export_pdf_document(model, out_path, page_indices=[0])
+            assert mock_register.call_count == 0
+
+        out_doc = fitz.open(out_path)
+        assert len(out_doc) == 1
+        assert out_doc[0].get_fonts() == []
+        out_doc.close()
+
+    def test_pdf_render_context_lazy_font_resolution_and_caching(self):
+        """PdfRenderContext.page_font が初回参照時のみ font_resolver を呼び出しキャッシュすること"""
+        from unittest.mock import MagicMock
+        from firereview.services.pdf_renderers.base import PdfRenderContext
+
+        doc = fitz.open()
+        page = doc.new_page()
+        model = DrawingModel()
+        ann = Annotation("polygon")
+        resolver = MagicMock(return_value="bizudgothic")
+
+        ctx = PdfRenderContext(
+            page=page,
+            page_num=0,
+            model=model,
+            dpi_factor=72.0 / 150.0,
+            page_font=None,
+            ann=ann,
+            font_resolver=resolver,
+        )
+
+        # 未参照時は呼ばれない
+        assert resolver.call_count == 0
+        # 1回目参照で解決される
+        assert ctx.page_font == "bizudgothic"
+        assert resolver.call_count == 1
+        # 2回目以降はキャッシュから返る
+        assert ctx.page_font == "bizudgothic"
+        assert resolver.call_count == 1
+
+        # 明示指定時の後方互換
+        ctx_explicit = PdfRenderContext(
+            page=page,
+            page_num=0,
+            model=model,
+            dpi_factor=72.0 / 150.0,
+            page_font="helv",
+            ann=ann,
+            font_resolver=resolver,
+        )
+        assert ctx_explicit.page_font == "helv"
+        assert resolver.call_count == 1
+        doc.close()
+
+
