@@ -9,6 +9,7 @@ from .marker_tool import MarkerTool
 from .legend_tool import LegendTool
 from .arc_tool import ArcTool
 from .cloud_tool import CloudTool
+from .rectangle_tool import RectangleTool
 
 
 __all__ = [
@@ -23,6 +24,7 @@ __all__ = [
     "LegendTool",
     "ArcTool",
     "CloudTool",
+    "RectangleTool",
 ]
 
 

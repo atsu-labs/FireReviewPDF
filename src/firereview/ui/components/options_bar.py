@@ -323,12 +323,18 @@ class ToolOptionsBar(QFrame):
     def update_options_visibility(self, mode, is_page_calibrated):
         is_shape_tool = mode in [
             ToolMode.DRAW_LINE,
+            ToolMode.DRAW_RECTANGLE_DRAG,
             ToolMode.POLYGON_AREA,
             ToolMode.DRAW_CIRCLE_DRAG,
             ToolMode.DRAW_ARC,
             ToolMode.DRAW_CLOUD,
         ]
-        has_fill = mode in [ToolMode.POLYGON_AREA, ToolMode.DRAW_CIRCLE_DRAG, ToolMode.DRAW_CLOUD]
+        has_fill = mode in [
+            ToolMode.DRAW_RECTANGLE_DRAG,
+            ToolMode.POLYGON_AREA,
+            ToolMode.DRAW_CIRCLE_DRAG,
+            ToolMode.DRAW_CLOUD,
+        ]
         has_radius = mode == ToolMode.DRAW_CIRCLE_DRAG and is_page_calibrated
         has_line_markers = mode == ToolMode.DRAW_LINE
         has_circle_marker = mode in [ToolMode.DRAW_CIRCLE_DRAG, ToolMode.DRAW_ARC]

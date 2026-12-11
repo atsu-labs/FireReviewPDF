@@ -124,3 +124,30 @@ def build_cloud_path(points, base_pitch: float = 19.5):
     path.closeSubpath()
     return path
 
+
+def make_axis_aligned_rect_points(
+    start: QPointF, end: QPointF, shift_held: bool = False
+) -> list[QPointF]:
+    """対角2点から軸平行な長方形の4頂点（左上・右上・右下・左下）を生成する。
+
+    shift_held=True のときは始点を起点にドラッグ方向へ縦横同寸の正方形にする。
+    """
+    dx = end.x() - start.x()
+    dy = end.y() - start.y()
+    if shift_held:
+        size = max(abs(dx), abs(dy))
+        sx = 1.0 if dx >= 0 else -1.0
+        sy = 1.0 if dy >= 0 else -1.0
+        end = QPointF(start.x() + sx * size, start.y() + sy * size)
+
+    x1 = min(start.x(), end.x())
+    x2 = max(start.x(), end.x())
+    y1 = min(start.y(), end.y())
+    y2 = max(start.y(), end.y())
+    return [
+        QPointF(x1, y1),
+        QPointF(x2, y1),
+        QPointF(x2, y2),
+        QPointF(x1, y2),
+    ]
+

@@ -13,6 +13,7 @@ from .enums import ToolMode
 class PDFCanvas(QGraphicsView):
     calibration_points_selected = Signal(QPointF, QPointF)
     polygon_complete = Signal(list) # list of QPointF
+    rectangle_complete = Signal(list)  # list of QPointF for drag rectangle tool
     cloud_complete = Signal(list)   # list of QPointF for cloud tool
     polyline_complete = Signal(list)  # list of QPointF for polyline tool
     circle_drag_complete = Signal(QPointF, float)  # center, radius_px
@@ -85,6 +86,7 @@ class PDFCanvas(QGraphicsView):
         self.temp_circle = None
         self.temp_arc = None
         self.temp_cloud = None
+        self.temp_rect = None
         self.drag_start = None  # For DRAW_CIRCLE_DRAG
         self.current_arc_span = 30.0
         self.current_arc_show_radial_line = False
@@ -128,11 +130,13 @@ class PDFCanvas(QGraphicsView):
         # Instantiate modular drawing tools
         from .tools import (
             SelectTool, DrawLineTool, PolygonTool, CircleTool, TextTool,
-            CalibrationTool, MarkerTool, LegendTool, ArcTool, CloudTool
+            CalibrationTool, MarkerTool, LegendTool, ArcTool, CloudTool,
+            RectangleTool,
         )
         self.tools = {
             ToolMode.SELECT: SelectTool(self),
             ToolMode.DRAW_LINE: DrawLineTool(self),
+            ToolMode.DRAW_RECTANGLE_DRAG: RectangleTool(self),
             ToolMode.POLYGON_AREA: PolygonTool(self),
             ToolMode.DRAW_CIRCLE_DRAG: CircleTool(self),
             ToolMode.DRAW_ARC: ArcTool(self),
@@ -336,6 +340,7 @@ class PDFCanvas(QGraphicsView):
         self.temp_circle = _safe_remove(self.temp_circle)
         self.temp_arc = _safe_remove(self.temp_arc)
         self.temp_cloud = _safe_remove(self.temp_cloud)
+        self.temp_rect = _safe_remove(self.temp_rect)
         select_tool = self.tools.get(ToolMode.SELECT) if hasattr(self, "tools") else None
         if select_tool and hasattr(select_tool, "_reset_drag_state"):
             select_tool._reset_drag_state(self.scene)
@@ -486,6 +491,8 @@ class PDFCanvas(QGraphicsView):
         self.temp_circle = None
         self.temp_arc = None
         self.temp_cloud = None
+        self.temp_rect = None
+        self.drag_start = None
         self.high_res_paper_item = None
         self.high_res_bg_item = None
         self.current_high_res_dpi = 0
@@ -803,7 +810,8 @@ class PDFCanvas(QGraphicsView):
                 Qt.Key_V: ToolMode.SELECT,
                 Qt.Key_H: ToolMode.NONE,  # パン
                 Qt.Key_L: ToolMode.DRAW_LINE,
-                Qt.Key_R: ToolMode.POLYGON_AREA,
+                Qt.Key_R: ToolMode.DRAW_RECTANGLE_DRAG,
+                Qt.Key_P: ToolMode.POLYGON_AREA,
                 Qt.Key_C: ToolMode.DRAW_CIRCLE_DRAG,
                 Qt.Key_K: ToolMode.DRAW_CLOUD,
                 Qt.Key_T: ToolMode.TEXT,

@@ -89,6 +89,7 @@ class ToolController:
                     )
                 elif mode in [
                     ToolMode.DRAW_LINE,
+                    ToolMode.DRAW_RECTANGLE_DRAG,
                     ToolMode.POLYGON_AREA,
                     ToolMode.DRAW_CIRCLE_DRAG,
                     ToolMode.DRAW_ARC,
@@ -104,6 +105,7 @@ class ToolController:
 
         is_shape_tool = mode in [
             ToolMode.DRAW_LINE,
+            ToolMode.DRAW_RECTANGLE_DRAG,
             ToolMode.POLYGON_AREA,
             ToolMode.DRAW_CIRCLE_DRAG,
             ToolMode.DRAW_ARC,
