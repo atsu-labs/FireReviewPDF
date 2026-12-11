@@ -13,6 +13,12 @@ class RectangleTool(BaseCanvasTool):
 
     def mouse_press(self, event, scene):
         if event.button() == Qt.LeftButton:
+            if getattr(self.canvas, "temp_rect", None) is not None:
+                try:
+                    scene.removeItem(self.canvas.temp_rect)
+                except RuntimeError:
+                    pass
+                self.canvas.temp_rect = None
             self.canvas.drag_start = self.canvas.mapToScene(event.pos())
             return True
         return False

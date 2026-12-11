@@ -305,3 +305,91 @@ class TestRectangleTool:
         # 多角形ツールの Undo 名
         window.on_polygon_complete([QPointF(10, 10), QPointF(60, 10), QPointF(60, 60)])
         assert window.undo_stack.command(window.undo_stack.count() - 1).text() == "多角形の追加"
+
+    def test_page_change_during_drag_resets_temp_rect_without_crash(self, qtbot, window):
+        """ドラッグ中のページ再描画(set_page_image)でtemp_rectとdrag_startがリセットされクラッシュしない"""
+        canvas = window.canvas
+        vp = canvas.viewport()
+        window.set_tool(ToolMode.DRAW_RECTANGLE_DRAG)
+
+        p1 = canvas.mapFromScene(QPointF(100, 100))
+        p2 = canvas.mapFromScene(QPointF(220, 180))
+        _send_mouse_event(vp, QEvent.Type.MouseButtonPress, p1, Qt.LeftButton, Qt.LeftButton)
+        _send_mouse_event(vp, QEvent.Type.MouseMove, p2, Qt.NoButton, Qt.LeftButton)
+        assert canvas.temp_rect is not None
+        assert canvas.drag_start is not None
+
+        # ページ切替相当の再描画（内部で scene.clear() と set_page_image() が呼ばれる）
+        window.update_page_view()
+        assert canvas.temp_rect is None
+        assert canvas.drag_start is None
+
+        # リセット直後のマウスイベントで RuntimeError 等が発生しないこと
+        _send_mouse_event(vp, QEvent.Type.MouseMove, p2, Qt.NoButton, Qt.LeftButton)
+        _send_mouse_event(vp, QEvent.Type.MouseButtonRelease, p2, Qt.LeftButton, Qt.NoButton)
+        qtbot.wait(10)
+        assert len(window.model.annotations) == 0
+
+        # その後も新規ドラッグで長方形を正常作成できる
+        _drag_rect(qtbot, canvas, QPointF(60, 60), QPointF(160, 140))
+        assert len(window.model.annotations) == 1
+
+    def test_new_press_cleans_stale_temp_rect_and_uses_updated_style(self, qtbot, window):
+        """リリースされずに残ったtemp_rectが次回press時に破棄され最新スタイルで再生成される"""
+        canvas = window.canvas
+        vp = canvas.viewport()
+        window.set_tool(ToolMode.DRAW_RECTANGLE_DRAG)
+        window.tool_controller.on_options_shape_color_changed("#112233")
+
+        p1 = canvas.mapFromScene(QPointF(80, 80))
+        p2 = canvas.mapFromScene(QPointF(150, 140))
+        _send_mouse_event(vp, QEvent.Type.MouseButtonPress, p1, Qt.LeftButton, Qt.LeftButton)
+        _send_mouse_event(vp, QEvent.Type.MouseMove, p2, Qt.NoButton, Qt.LeftButton)
+        stale_rect = canvas.temp_rect
+        assert stale_rect is not None
+        assert stale_rect.pen().color().name() == "#112233"
+
+        # リリース前にスタイル変更し、新たにドラッグ開始
+        window.tool_controller.on_options_shape_color_changed("#ff00aa")
+        p3 = canvas.mapFromScene(QPointF(180, 180))
+        p4 = canvas.mapFromScene(QPointF(260, 240))
+        _send_mouse_event(vp, QEvent.Type.MouseButtonPress, p3, Qt.LeftButton, Qt.LeftButton)
+        assert canvas.temp_rect is None
+        assert stale_rect.scene() is None
+
+        _send_mouse_event(vp, QEvent.Type.MouseMove, p4, Qt.NoButton, Qt.LeftButton)
+        assert canvas.temp_rect is not None
+        assert canvas.temp_rect.pen().color().name() == "#ff00aa"
+
+        _send_mouse_event(vp, QEvent.Type.MouseButtonRelease, p4, Qt.LeftButton, Qt.NoButton)
+        qtbot.wait(20)
+        assert len(window.model.annotations) == 1
+        assert window.model.annotations[0].color == "#ff00aa"
+
+    def test_switch_from_cloud_to_rectangle_restores_shape_options(self, qtbot, window):
+        """雲マーク(独立設定)から長方形へ切り替えた際に通常図形設定が復元される"""
+        canvas = window.canvas
+        window.set_tool(ToolMode.DRAW_RECTANGLE_DRAG)
+        window.tool_controller.on_options_color_link_changed(False)
+        window.tool_controller.on_options_shape_color_changed("#00aa55")
+        window.tool_controller.on_options_line_width_changed(4)
+        window.tool_controller.on_options_fill_color_changed("#ffaa00")
+        window.tool_controller.on_options_fill_opacity_changed(45)
+
+        window.set_tool(ToolMode.DRAW_CLOUD)
+        assert canvas.current_shape_color == "#ff0000"
+        assert canvas.current_fill_opacity == 0
+
+        window.set_tool(ToolMode.DRAW_RECTANGLE_DRAG)
+        assert canvas.current_shape_color == "#00aa55"
+        assert canvas.current_shape_line_width == 4
+        assert canvas.current_fill_color == "#ffaa00"
+        assert canvas.current_fill_opacity == 45
+
+        _drag_rect(qtbot, canvas, QPointF(80, 80), QPointF(180, 150))
+        assert len(window.model.annotations) == 1
+        ann = window.model.annotations[0]
+        assert ann.color == "#00aa55"
+        assert ann.line_width == 4
+        assert ann.fill_color == "#ffaa00"
+        assert ann.fill_opacity == 45

@@ -491,6 +491,8 @@ class PDFCanvas(QGraphicsView):
         self.temp_circle = None
         self.temp_arc = None
         self.temp_cloud = None
+        self.temp_rect = None
+        self.drag_start = None
         self.high_res_paper_item = None
         self.high_res_bg_item = None
         self.current_high_res_dpi = 0
