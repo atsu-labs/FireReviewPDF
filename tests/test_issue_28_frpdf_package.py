@@ -308,3 +308,125 @@ class TestFrpdfPackageWorkflow:
             payload = json.loads(zf.read(PROJECT_JSON_ENTRY).decode("utf-8"))
             assert len(payload["annotations"]) == 1
             assert BACKGROUND_PDF_ENTRY in zf.namelist()
+
+    def test_window_title_updates_on_project_switch_recovery_and_save_as(
+        self, window, tmp_path, monkeypatch
+    ):
+        """クリーン切替・Discard後復旧・クリーン状態からの別名保存でもタイトルが更新されること"""
+        pdf_a = _create_sample_pdf(str(tmp_path / "a.pdf"), "A")
+        pdf_b = _create_sample_pdf(str(tmp_path / "b.pdf"), "B")
+        pdf_alt = _create_sample_pdf(str(tmp_path / "alt.pdf"), "ALT")
+
+        assert window.document_manager.open_pdf(pdf_a) is True
+        pkg_a = str(tmp_path / "A.frpdf")
+        window.document_manager.save_project(pkg_a)
+
+        assert window.document_manager.open_pdf(pdf_b) is True
+        pkg_b = str(tmp_path / "B.frpdf")
+        window.document_manager.save_project(pkg_b)
+
+        pkg_c = str(tmp_path / "C.frpdf")
+        with zipfile.ZipFile(pkg_c, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr(PROJECT_JSON_ENTRY, json.dumps(DrawingModel().to_dict()))
+            zf.writestr(BACKGROUND_PDF_ENTRY, b"corrupted")
+
+        # 1) クリーンな A.frpdf を読み込み -> クリーンな B.frpdf へ切替
+        monkeypatch.setattr(
+            QFileDialog, "getOpenFileName", lambda *args, **kwargs: (pkg_a, PROJECT_FILE_FILTER)
+        )
+        window.load_project()
+        assert window.windowTitle() == "FireReviewPDF - A.frpdf"
+
+        monkeypatch.setattr(
+            QFileDialog, "getOpenFileName", lambda *args, **kwargs: (pkg_b, PROJECT_FILE_FILTER)
+        )
+        window.load_project()
+        assert window.windowTitle() == "FireReviewPDF - B.frpdf"
+
+        # 2) is_dirty=True の状態から Discard を選んで破損 C.frpdf を代替PDFで復旧
+        window.set_dirty(True)
+        assert window.windowTitle() == "FireReviewPDF - B.frpdf *"
+        monkeypatch.setattr(QMessageBox, "question", lambda *args, **kwargs: QMessageBox.Discard)
+        dialogs = iter(
+            [
+                (pkg_c, PROJECT_FILE_FILTER),
+                (pdf_alt, "PDF Files (*.pdf)"),
+            ]
+        )
+        monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args, **kwargs: next(dialogs))
+        window.load_project()
+        assert window.is_dirty is True
+        assert window.windowTitle() == "FireReviewPDF - C.frpdf *"
+
+        # 3) クリーン状態にしてから save_project_as() で別名保存
+        assert window.save_project() is True
+        assert window.windowTitle() == "FireReviewPDF - C.frpdf"
+        renamed_pkg = str(tmp_path / "renamed.frpdf")
+        monkeypatch.setattr(
+            QFileDialog,
+            "getSaveFileName",
+            lambda *args, **kwargs: (renamed_pkg, PROJECT_FILE_FILTER),
+        )
+        assert window.save_project_as() is True
+        assert window.windowTitle() == "FireReviewPDF - renamed.frpdf"
+
+    def test_save_project_as_auto_extension_confirms_overwrite_when_existing(
+        self, window, tmp_path, monkeypatch
+    ):
+        """拡張子自動補完後に既存ファイルと衝突した場合、上書き確認で No なら中断し Yes なら上書きすること"""
+        pdf_path = _create_sample_pdf(str(tmp_path / "plan.pdf"), "Plan")
+        assert window.document_manager.open_pdf(pdf_path) is True
+
+        existing_path = tmp_path / "plan.v1.frpdf"
+        existing_path.write_bytes(b"ORIGINAL_SENTINEL")
+        no_ext_choice = str(tmp_path / "plan.v1")
+
+        monkeypatch.setattr(
+            QFileDialog,
+            "getSaveFileName",
+            lambda *args, **kwargs: (no_ext_choice, PROJECT_FILE_FILTER),
+        )
+
+        # No を選んだ場合は既存ファイルを保護して False
+        questions = []
+        monkeypatch.setattr(
+            QMessageBox,
+            "question",
+            lambda *args, **kwargs: (questions.append(args[2] if len(args) > 2 else ""), QMessageBox.No)[1],
+        )
+        assert window.save_project_as() is False
+        assert len(questions) == 1
+        assert existing_path.read_bytes() == b"ORIGINAL_SENTINEL"
+
+        # Yes を選んだ場合は上書きして True
+        monkeypatch.setattr(QMessageBox, "question", lambda *args, **kwargs: QMessageBox.Yes)
+        assert window.save_project_as() is True
+        assert window.current_project_path == str(existing_path)
+        assert zipfile.is_zipfile(existing_path)
+
+    def test_pdf_handler_open_file_closes_new_doc_on_post_open_exception(self, tmp_path, monkeypatch):
+        """PDFHandler.open_file() で fitz.open() 後の例外発生時に new_doc が確実にクローズされること"""
+        from firereview.services.pdf_handler import PDFHandler
+
+        existing_pdf = _create_sample_pdf(str(tmp_path / "existing.pdf"), "Existing")
+        handler = PDFHandler()
+        assert handler.open_file(existing_pdf) is True
+        original_doc = handler.doc
+
+        class BrokenDoc:
+            def __init__(self):
+                self.closed = False
+
+            def __len__(self):
+                raise RuntimeError("corrupted page tree")
+
+            def close(self):
+                self.closed = True
+
+        broken_doc = BrokenDoc()
+        monkeypatch.setattr("firereview.services.pdf_handler.fitz.open", lambda path: broken_doc)
+
+        assert handler.open_file(str(tmp_path / "broken.pdf")) is False
+        assert broken_doc.closed is True
+        assert handler.doc is original_doc
+        handler.close()

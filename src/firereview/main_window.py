@@ -39,6 +39,7 @@ class MainWindow(QMainWindow):
         self.pdf_handler = PDFHandler()
         self.document_manager = DocumentManager(self.pdf_handler, parent=self)
         self.document_manager.dirty_changed.connect(self._on_dirty_changed)
+        self.document_manager.document_changed.connect(self._update_window_title)
         self.measurement_service = MeasurementService()
         self.undo_stack = QUndoStack(self)
         self.tool_controller = ToolController(
@@ -1102,8 +1103,19 @@ class MainWindow(QMainWindow):
             return False
         if not file_path.lower().endswith(PROJECT_FILE_EXTENSION):
             file_path += PROJECT_FILE_EXTENSION
+            if os.path.exists(file_path):
+                reply = QMessageBox.question(
+                    self,
+                    "上書き確認",
+                    f"同名のファイルが既に存在します。上書きしますか？\n{file_path}",
+                    QMessageBox.Yes | QMessageBox.No,
+                    QMessageBox.No,
+                )
+                if reply != QMessageBox.Yes:
+                    return False
         try:
             self.document_manager.save_project(file_path)
+            self._update_window_title()
             QMessageBox.information(self, "保存", "プロジェクトを保存しました。")
             return True
         except Exception as e:

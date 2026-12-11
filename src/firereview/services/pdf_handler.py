@@ -28,6 +28,7 @@ class PDFHandler:
         self._clip_cache_limit = 6
 
     def open_file(self, file_path):
+        new_doc = None
         try:
             new_doc = fitz.open(file_path)
             if len(new_doc) <= 0:
@@ -42,6 +43,11 @@ class PDFHandler:
                 old_doc.close()
             return True
         except Exception as e:
+            if new_doc is not None and new_doc is not self.doc:
+                try:
+                    new_doc.close()
+                except Exception:
+                    pass
             print(f"Error opening PDF: {e}")
             return False
 

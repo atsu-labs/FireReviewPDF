@@ -99,7 +99,8 @@ class DrawingModel:
         raw_page_color_names = data.get("page_color_names", {})
         model.page_color_names = {int(k): v for k, v in raw_page_color_names.items()}
         model.pdf_path = data.get("pdf_path", "")
-        model.source_pdf_name = data.get("pdf_filename", "")
+        raw_pdf_filename = data.get("pdf_filename", "")
+        model.source_pdf_name = raw_pdf_filename if isinstance(raw_pdf_filename, str) else ""
         model.unit = data.get("unit", "m")
         model.bg_opacity = float(data.get("bg_opacity", 1.0))
         model.bg_grayscale = bool(data.get("bg_grayscale", False))

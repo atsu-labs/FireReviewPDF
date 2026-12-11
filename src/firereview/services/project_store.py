@@ -90,6 +90,7 @@ def load_project(file_path: str, extract_dir: Optional[str] = None) -> DrawingMo
             zlib.error,
             EOFError,
             RuntimeError,
+            NotImplementedError,
             UnicodeDecodeError,
             json.JSONDecodeError,
             ValueError,
@@ -106,7 +107,8 @@ def load_project(file_path: str, extract_dir: Optional[str] = None) -> DrawingMo
 
         # パッケージ内の絶対パスには依存せず、元ファイル名のみ参考情報として保持
         model.pdf_path = ""
-        model.source_pdf_name = data.get("pdf_filename", "") or ""
+        raw_pdf_filename = data.get("pdf_filename", "")
+        model.source_pdf_name = raw_pdf_filename if isinstance(raw_pdf_filename, str) else ""
 
         if BACKGROUND_PDF_ENTRY in names:
             created_auto_dir = False
@@ -119,11 +121,8 @@ def load_project(file_path: str, extract_dir: Optional[str] = None) -> DrawingMo
                 os.makedirs(target_dir, exist_ok=True)
 
             extracted_pdf_path = os.path.join(target_dir, BACKGROUND_PDF_ENTRY)
-            try:
-                with zf.open(BACKGROUND_PDF_ENTRY, "r") as src, open(extracted_pdf_path, "wb") as dst:
-                    shutil.copyfileobj(src, dst)
-                model.pdf_path = extracted_pdf_path
-            except (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError):
+
+            def _cleanup_failed_extraction() -> None:
                 if os.path.exists(extracted_pdf_path):
                     try:
                         os.remove(extracted_pdf_path)
@@ -132,6 +131,16 @@ def load_project(file_path: str, extract_dir: Optional[str] = None) -> DrawingMo
                 if created_auto_dir:
                     _AUTO_TEMP_DIRS.discard(target_dir)
                     shutil.rmtree(target_dir, ignore_errors=True)
+
+            try:
+                with zf.open(BACKGROUND_PDF_ENTRY, "r") as src, open(extracted_pdf_path, "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+                model.pdf_path = extracted_pdf_path
+            except (zipfile.BadZipFile, zlib.error, EOFError, RuntimeError, NotImplementedError):
+                _cleanup_failed_extraction()
                 model.pdf_path = ""
+            except OSError:
+                _cleanup_failed_extraction()
+                raise
 
     return model

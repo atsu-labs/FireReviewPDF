@@ -7,7 +7,9 @@ import pytest
 from PySide6.QtCore import QPointF
 
 from firereview.models import Annotation, DrawingModel
+from firereview.services import project_store
 from firereview.services.project_store import (
+    _AUTO_TEMP_DIRS,
     BACKGROUND_PDF_ENTRY,
     PROJECT_JSON_ENTRY,
     load_project,
@@ -27,7 +29,8 @@ def _create_minimal_pdf(path: str) -> str:
 class TestProjectStore:
     def test_save_and_load_roundtrip_and_zip_contents(self, tmp_path):
         pdf_path = _create_minimal_pdf(str(tmp_path / "sample.pdf"))
-        expected_pdf_bytes = open(pdf_path, "rb").read()
+        with open(pdf_path, "rb") as f:
+            expected_pdf_bytes = f.read()
 
         model = DrawingModel()
         model.scale_factor = 2.5
@@ -204,3 +207,82 @@ class TestProjectStore:
         with pytest.raises(OSError) as exc_info:
             save_project(model, invalid_path)
         assert "プロジェクトファイルの書き込みに失敗しました" in str(exc_info.value)
+
+    def test_load_non_string_pdf_filename_falls_back_to_empty_string(self, tmp_path):
+        model = DrawingModel()
+        payload = model.to_dict()
+        payload["pdf_filename"] = 12345
+
+        pkg_path = str(tmp_path / "non_str_filename.frpdf")
+        with zipfile.ZipFile(pkg_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr(PROJECT_JSON_ENTRY, json.dumps(payload))
+
+        loaded = load_project(pkg_path, extract_dir=str(tmp_path / "ext"))
+        assert loaded.source_pdf_name == ""
+
+        # DrawingModel.from_dict 単体でも文字列以外は空文字にフォールバックすること
+        direct_model = DrawingModel.from_dict({"pdf_filename": ["invalid"]})
+        assert direct_model.source_pdf_name == ""
+
+    def test_load_unsupported_compression_not_implemented_handling(self, tmp_path, monkeypatch):
+        pdf_path = _create_minimal_pdf(str(tmp_path / "bg.pdf"))
+        model = DrawingModel()
+        model.pdf_path = pdf_path
+        ann = Annotation("marker")
+        ann.points = [QPointF(10, 10)]
+        model.annotations.append(ann)
+
+        pkg_path = str(tmp_path / "pkg.frpdf")
+        save_project(model, pkg_path)
+
+        # 1) project.json 読み込み時の NotImplementedError は ValueError として扱う
+        with monkeypatch.context() as mp:
+            def raise_not_impl_read(self, name, pwd=None):
+                raise NotImplementedError("unsupported compression")
+
+            mp.setattr(zipfile.ZipFile, "read", raise_not_impl_read)
+            with pytest.raises(ValueError) as exc_info:
+                load_project(pkg_path, extract_dir=str(tmp_path / "ext1"))
+            assert "JSON解析に失敗しました" in str(exc_info.value)
+
+        # 2) background.pdf 抽出時の NotImplementedError は pdf_path="" で復旧経路へ渡す
+        orig_open = zipfile.ZipFile.open
+        with monkeypatch.context() as mp:
+            def raise_not_impl_open(self, name, mode="r", pwd=None, *, force_zip64=False):
+                if name == BACKGROUND_PDF_ENTRY:
+                    raise NotImplementedError("unsupported compression")
+                return orig_open(self, name, mode=mode, pwd=pwd, force_zip64=force_zip64)
+
+            mp.setattr(zipfile.ZipFile, "open", raise_not_impl_open)
+            loaded = load_project(pkg_path, extract_dir=str(tmp_path / "ext2"))
+            assert loaded.pdf_path == ""
+            assert len(loaded.annotations) == 1
+
+    def test_load_background_extraction_oserror_cleans_auto_temp_dir(self, tmp_path, monkeypatch):
+        pdf_path = _create_minimal_pdf(str(tmp_path / "bg.pdf"))
+        model = DrawingModel()
+        model.pdf_path = pdf_path
+        pkg_path = str(tmp_path / "pkg.frpdf")
+        save_project(model, pkg_path)
+
+        created_dirs = []
+        orig_mkdtemp = project_store.tempfile.mkdtemp
+
+        def tracked_mkdtemp(*args, **kwargs):
+            d = orig_mkdtemp(*args, **kwargs)
+            created_dirs.append(d)
+            return d
+
+        def fail_copyfileobj(src, dst, *args, **kwargs):
+            raise OSError("disk full")
+
+        before_auto_dirs = set(_AUTO_TEMP_DIRS)
+        monkeypatch.setattr(project_store.tempfile, "mkdtemp", tracked_mkdtemp)
+        monkeypatch.setattr(project_store.shutil, "copyfileobj", fail_copyfileobj)
+
+        with pytest.raises(OSError, match="disk full"):
+            load_project(pkg_path)
+
+        assert len(created_dirs) == 1
+        assert not os.path.exists(created_dirs[0])
+        assert set(_AUTO_TEMP_DIRS) == before_auto_dirs
