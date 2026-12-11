@@ -9,6 +9,7 @@ class DrawingModel:
         self.page_color_names = {}  # {page_num: {color_hex: name}}
         self.annotations = [] # List of annotation objects
         self.pdf_path = ""
+        self.source_pdf_name = ""
         self.unit = 'm'  # 表示単位: 'm' または 'mm'
         self.bg_opacity = 1.0  # 背景PDFの不透明度 (0.1 - 1.0)
         self.bg_grayscale = False  # 背景PDFのグレースケール表示
@@ -81,6 +82,7 @@ class DrawingModel:
             "page_calibrations": self.page_calibrations,
             "page_color_names": {str(k): v for k, v in self.page_color_names.items()},
             "pdf_path": self.pdf_path,
+            "pdf_filename": self.source_pdf_name,
             "unit": self.unit,
             "bg_opacity": self.bg_opacity,
             "bg_grayscale": self.bg_grayscale,
@@ -97,6 +99,8 @@ class DrawingModel:
         raw_page_color_names = data.get("page_color_names", {})
         model.page_color_names = {int(k): v for k, v in raw_page_color_names.items()}
         model.pdf_path = data.get("pdf_path", "")
+        raw_pdf_filename = data.get("pdf_filename", "")
+        model.source_pdf_name = raw_pdf_filename if isinstance(raw_pdf_filename, str) else ""
         model.unit = data.get("unit", "m")
         model.bg_opacity = float(data.get("bg_opacity", 1.0))
         model.bg_grayscale = bool(data.get("bg_grayscale", False))

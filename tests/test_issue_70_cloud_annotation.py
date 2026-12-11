@@ -46,7 +46,14 @@ class TestCloudModelAndPersistence:
         assert partial.fill_opacity == 0
 
     def test_cloud_project_store_roundtrip(self, tmp_path):
+        bg_pdf = tmp_path / "cloud_bg.pdf"
+        doc = fitz.open()
+        doc.new_page(width=400, height=300)
+        doc.save(str(bg_pdf))
+        doc.close()
+
         model = DrawingModel()
+        model.pdf_path = str(bg_pdf)
         cloud = Annotation("cloud")
         cloud.points = [
             QPointF(10.0, 20.0),
@@ -60,9 +67,9 @@ class TestCloudModelAndPersistence:
         cloud.line_width = 3
         model.annotations.append(cloud)
 
-        json_path = str(tmp_path / "cloud_project.json")
-        save_project(model, json_path)
-        loaded = load_project(json_path)
+        frpdf_path = str(tmp_path / "cloud_project.frpdf")
+        save_project(model, frpdf_path)
+        loaded = load_project(frpdf_path, extract_dir=str(tmp_path / "ext"))
 
         assert len(loaded.annotations) == 1
         restored = loaded.annotations[0]

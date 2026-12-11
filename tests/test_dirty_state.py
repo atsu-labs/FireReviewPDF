@@ -1,9 +1,19 @@
 import os
+import fitz
 import pytest
 from PySide6.QtCore import QPointF
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QMessageBox
 from firereview.main_window import MainWindow
+from firereview.services.project_store import PROJECT_FILE_FILTER
+
+
+def _create_minimal_pdf(path: str) -> str:
+    doc = fitz.open()
+    doc.new_page(width=400, height=300)
+    doc.save(path)
+    doc.close()
+    return path
 
 
 @pytest.fixture(autouse=True)
@@ -47,12 +57,12 @@ class TestDirtyState:
         assert window.windowTitle() == "FireReviewPDF - floor_plan.pdf *"
 
         # プロジェクトパスが設定されたらプロジェクト名が優先される
-        window.current_project_path = os.path.join("some", "dir", "review.json")
+        window.current_project_path = os.path.join("some", "dir", "review.frpdf")
         window._update_window_title()
-        assert window.windowTitle() == "FireReviewPDF - review.json *"
+        assert window.windowTitle() == "FireReviewPDF - review.frpdf *"
 
         window.set_dirty(False)
-        assert window.windowTitle() == "FireReviewPDF - review.json"
+        assert window.windowTitle() == "FireReviewPDF - review.frpdf"
 
     def test_add_to_model_marks_dirty(self, window):
         assert window.is_dirty is False
@@ -175,23 +185,29 @@ class TestSaveProject:
     def test_save_project_when_no_path_prompts_save_as(self, window, monkeypatch, tmp_path):
         """プロジェクトパス未設定の場合、save_projectはsave_project_asへフォールバックしてダイアログを表示する"""
         captured_dir = None
-        target_file = str(tmp_path / "out.json")
+        captured_filter = None
+        target_file = str(tmp_path / "out.frpdf")
 
         from PySide6.QtWidgets import QFileDialog
 
         def fake_get_save_file_name(parent, caption, dir, filter):
-            nonlocal captured_dir
+            nonlocal captured_dir, captured_filter
             captured_dir = dir
+            captured_filter = filter
             return (target_file, "")
 
         monkeypatch.setattr(QFileDialog, "getSaveFileName", fake_get_save_file_name)
 
-        window.model.pdf_path = os.path.join("some", "path", "drawing.pdf")
+        pdf_dir = tmp_path / "some" / "path"
+        pdf_dir.mkdir(parents=True)
+        pdf_path = _create_minimal_pdf(str(pdf_dir / "drawing.pdf"))
+        window.model.pdf_path = pdf_path
         window.current_project_path = ""
         window.set_dirty(True)
 
         assert window.save_project() is True
-        assert captured_dir == os.path.join("some", "path", "drawing.json")
+        assert captured_dir == str(pdf_dir / "drawing.frpdf")
+        assert captured_filter == PROJECT_FILE_FILTER
         assert window.current_project_path == target_file
         assert window.is_dirty is False
         assert os.path.exists(target_file)
@@ -205,7 +221,8 @@ class TestSaveProject:
 
         monkeypatch.setattr(QFileDialog, "getSaveFileName", unexpected_dialog)
 
-        existing_file = str(tmp_path / "existing_project.json")
+        window.model.pdf_path = _create_minimal_pdf(str(tmp_path / "bg.pdf"))
+        existing_file = str(tmp_path / "existing_project.frpdf")
         window.current_project_path = existing_file
         window.set_dirty(True)
 
@@ -217,28 +234,33 @@ class TestSaveProject:
         """save_project_asは常にダイアログを表示し、既存パスがあっても新しいパスへ保存・更新する"""
         captured_dir = None
         captured_caption = None
-        new_file = str(tmp_path / "new_project.json")
+        captured_filter = None
+        new_file_no_ext = str(tmp_path / "new_project")
+        expected_new_file = new_file_no_ext + ".frpdf"
 
         from PySide6.QtWidgets import QFileDialog
 
         def fake_get_save_file_name(parent, caption, dir, filter):
-            nonlocal captured_dir, captured_caption
+            nonlocal captured_dir, captured_caption, captured_filter
             captured_dir = dir
             captured_caption = caption
-            return (new_file, "")
+            captured_filter = filter
+            return (new_file_no_ext, "")
 
         monkeypatch.setattr(QFileDialog, "getSaveFileName", fake_get_save_file_name)
 
-        initial_file = str(tmp_path / "initial.json")
+        window.model.pdf_path = _create_minimal_pdf(str(tmp_path / "bg.pdf"))
+        initial_file = str(tmp_path / "initial.frpdf")
         window.current_project_path = initial_file
         window.set_dirty(True)
 
         assert window.save_project_as() is True
         assert captured_caption == "名前を付けて保存"
         assert captured_dir == initial_file
-        assert window.current_project_path == new_file
+        assert captured_filter == PROJECT_FILE_FILTER
+        assert window.current_project_path == expected_new_file
         assert window.is_dirty is False
-        assert os.path.exists(new_file)
+        assert os.path.exists(expected_new_file)
 
     def test_save_project_as_cancelled_keeps_dirty(self, window, monkeypatch, tmp_path):
         """ダイアログでキャンセルされた場合は保存せず、ダーティ状態とパスを維持する"""
@@ -246,7 +268,8 @@ class TestSaveProject:
 
         monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *args, **kwargs: ("", ""))
 
-        initial_file = str(tmp_path / "initial.json")
+        window.model.pdf_path = _create_minimal_pdf(str(tmp_path / "bg.pdf"))
+        initial_file = str(tmp_path / "initial.frpdf")
         window.current_project_path = initial_file
         window.set_dirty(True)
 
@@ -254,9 +277,27 @@ class TestSaveProject:
         assert window.current_project_path == initial_file
         assert window.is_dirty is True
 
-    def test_save_project_error_handling(self, window, monkeypatch):
+    def test_save_project_fails_when_no_background_pdf(self, window, monkeypatch):
+        """背景PDF未読み込み時は保存をエラー中断し、ダイアログを開かず False を返す"""
+        from PySide6.QtWidgets import QFileDialog
+
+        def unexpected_dialog(*args, **kwargs):
+            raise AssertionError("QFileDialog.getSaveFileName should not be called without background PDF")
+
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", unexpected_dialog)
+
+        window.model.pdf_path = ""
+        window.current_project_path = ""
+        window.set_dirty(True)
+
+        assert window.save_project_as() is False
+        assert window.save_project() is False
+        assert window.is_dirty is True
+
+    def test_save_project_error_handling(self, window, monkeypatch, tmp_path):
         """保存処理で例外が発生した場合はエラーダイアログを表示しFalseを返す"""
-        window.current_project_path = "/invalid_dir/forbidden/project.json"
+        window.model.pdf_path = _create_minimal_pdf(str(tmp_path / "bg.pdf"))
+        window.current_project_path = "/invalid_dir/forbidden/project.frpdf"
         window.set_dirty(True)
 
         assert window.save_project() is False
