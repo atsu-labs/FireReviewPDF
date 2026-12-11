@@ -167,9 +167,10 @@ class FileAssociationService:
                 message="現在の OS では Windows 関連付け機能を利用できません（Windows 専用機能）。",
             )
 
-        ext_prog_id = self._read_default_value(EXT_KEY_PATH) or ""
-        our_cmd = self._read_default_value(SHELL_OPEN_COMMAND_KEY_PATH)
-        our_key_exists = (our_cmd is not None) or self._key_exists(PROG_KEY_PATH)
+        ext_prog_id = (self._read_default_value(EXT_KEY_PATH) or "").strip()
+        our_cmd_raw = self._read_default_value(SHELL_OPEN_COMMAND_KEY_PATH)
+        our_cmd = (our_cmd_raw or "").strip()
+        our_key_exists = (our_cmd_raw is not None) or self._key_exists(PROG_KEY_PATH)
 
         if ext_prog_id == PROG_ID and our_cmd:
             reg_exe = parse_command_executable(our_cmd)
@@ -269,9 +270,9 @@ class FileAssociationService:
 
         exe = self._executable_path
         if os.path.isabs(exe) or ntpath.isabs(exe):
-            exe_path = exe
+            exe_path = ntpath.normpath(exe)
         else:
-            exe_path = os.path.abspath(exe)
+            exe_path = ntpath.normpath(os.path.abspath(exe))
 
         self._write_default_value(EXT_KEY_PATH, PROG_ID)
         self._write_default_value(PROG_KEY_PATH, PROG_DESCRIPTION)

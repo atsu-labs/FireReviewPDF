@@ -1,3 +1,5 @@
+from typing import Optional
+
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QDialog, QVBoxLayout, QHBoxLayout, QTabWidget, QWidget, QLabel,
@@ -5,7 +7,11 @@ from PySide6.QtWidgets import (
     QMessageBox, QDialogButtonBox, QGroupBox
 )
 
-from ..services.file_association import AssociationState, FileAssociationService
+from ..services.file_association import (
+    AssociationState,
+    AssociationStatus,
+    FileAssociationService,
+)
 
 
 class PreferencesDialog(QDialog):
@@ -32,7 +38,8 @@ class PreferencesDialog(QDialog):
         self.selected_unit = self.model.unit
 
         self.setWindowTitle("環境設定")
-        self.setFixedSize(500, 500)
+        self.setMinimumSize(500, 500)
+        self.resize(520, 520)
         self.setStyleSheet("""
             QDialog {
                 background-color: #1e1e2e;
@@ -478,8 +485,9 @@ class PreferencesDialog(QDialog):
 
         self._refresh_association_status()
 
-    def _refresh_association_status(self):
-        status = self.association_service.get_status()
+    def _refresh_association_status(self, status: Optional[AssociationStatus] = None):
+        if status is None:
+            status = self.association_service.get_status()
         state_labels = {
             AssociationState.REGISTERED: ("状態: 登録済み", "#4caf50"),
             AssociationState.NOT_REGISTERED: ("状態: 未登録", "#ffca28"),
@@ -502,12 +510,12 @@ class PreferencesDialog(QDialog):
 
     def _on_register_association(self):
         try:
-            self.association_service.register()
+            status = self.association_service.register()
         except Exception as e:
             self._refresh_association_status()
             QMessageBox.critical(self, "エラー", f".frpdf の関連付け登録に失敗しました:\n{e}")
             return
-        self._refresh_association_status()
+        self._refresh_association_status(status)
         QMessageBox.information(
             self,
             "関連付け完了",
@@ -516,12 +524,12 @@ class PreferencesDialog(QDialog):
 
     def _on_unregister_association(self):
         try:
-            self.association_service.unregister()
+            status = self.association_service.unregister()
         except Exception as e:
             self._refresh_association_status()
             QMessageBox.critical(self, "エラー", f".frpdf の関連付け解除に失敗しました:\n{e}")
             return
-        self._refresh_association_status()
+        self._refresh_association_status(status)
         QMessageBox.information(
             self,
             "関連付け解除",

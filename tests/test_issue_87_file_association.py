@@ -325,6 +325,34 @@ class TestFileAssociationService:
         with pytest.raises(RuntimeError):
             linux_svc.unregister()
 
+    def test_register_normalizes_path_and_treats_whitespace_command_as_incomplete(
+        self, fake_winreg
+    ):
+        raw_exe = r"C:/Apps/sub/../FireReviewPDF/FireReviewPDF.exe"
+        normalized_exe = r"C:\Apps\FireReviewPDF\FireReviewPDF.exe"
+        svc = FileAssociationService(
+            winreg_module=fake_winreg,
+            platform_name="win32",
+            executable_path=raw_exe,
+            is_frozen=True,
+            notify_callback=lambda: None,
+        )
+        registered = svc.register()
+        assert registered.state == AssociationState.REGISTERED
+        assert fake_winreg.keys[DEFAULT_ICON_KEY_PATH][""] == f'"{normalized_exe}",0'
+        assert fake_winreg.keys[SHELL_OPEN_COMMAND_KEY_PATH][""] == f'"{normalized_exe}" "%1"'
+
+        # shell\open\command が空白のみの場合は不完全な関連付けとして検出すること
+        with fake_winreg.CreateKeyEx(
+            fake_winreg.HKEY_CURRENT_USER, SHELL_OPEN_COMMAND_KEY_PATH
+        ) as k:
+            fake_winreg.SetValueEx(k, "", 0, fake_winreg.REG_SZ, "   ")
+
+        incomplete = svc.get_status()
+        assert incomplete.state == AssociationState.DIFFERENT_PATH
+        assert "不完全" in incomplete.message
+        assert incomplete.can_unregister is True
+
 
 class TestStartupCliArguments:
     def test_extract_startup_file_path(self, tmp_path):
@@ -335,7 +363,7 @@ class TestStartupCliArguments:
         target_frpdf = str(tmp_path / "sample.frpdf")
         assert (
             app_module.extract_startup_file_path(
-                ["FireReviewPDF.exe", "-platform", target_frpdf, "second.pdf"]
+                ["FireReviewPDF.exe", "-minimized", target_frpdf, "second.pdf"]
             )
             == target_frpdf
         )
@@ -561,3 +589,42 @@ class TestPreferencesAssociationTab:
         assert len(criticals) == 2
         assert "Access denied" in criticals[0]
         assert "Access denied" in criticals[1]
+
+    def test_association_tab_is_resizable_and_reuses_returned_status(
+        self, qtbot, window, fake_winreg, monkeypatch
+    ):
+        svc = FileAssociationService(
+            winreg_module=fake_winreg,
+            platform_name="win32",
+            executable_path=r"C:\Apps\FireReviewPDF.exe",
+            is_frozen=True,
+            notify_callback=lambda: None,
+        )
+
+        get_status_calls = 0
+        orig_get_status = svc.get_status
+
+        def tracked_get_status():
+            nonlocal get_status_calls
+            get_status_calls += 1
+            return orig_get_status()
+
+        monkeypatch.setattr(svc, "get_status", tracked_get_status)
+
+        dlg = PreferencesDialog(window, window.model, 0, 1, association_service=svc)
+        qtbot.addWidget(dlg)
+
+        assert dlg.minimumWidth() >= 500
+        assert dlg.minimumHeight() >= 500
+        assert dlg.minimumSize() != dlg.maximumSize()
+        assert get_status_calls == 1
+
+        # register() / unregister() 内部の get_status() 呼び出しを除き、
+        # PreferencesDialog 側から余分な get_status() が呼ばれないこと
+        dlg.btn_register_assoc.click()
+        assert get_status_calls == 2
+        assert "登録済み" in dlg.lbl_assoc_status.text()
+
+        dlg.btn_unregister_assoc.click()
+        assert get_status_calls == 3
+        assert "未登録" in dlg.lbl_assoc_status.text()
