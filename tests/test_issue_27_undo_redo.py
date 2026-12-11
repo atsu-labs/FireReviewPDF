@@ -360,6 +360,6 @@ class TestCrossPageAndLifecycle:
 
         # apply_loaded_project では新しいモデルに置き換わるためUndo履歴がクリアされる
         new_model = DrawingModel()
-        window.document_manager.apply_loaded_project(new_model, "project.json")
+        window.document_manager.apply_loaded_project(new_model, "project.frpdf")
         assert window.undo_stack.canUndo() is False
         assert window.undo_stack.canRedo() is False

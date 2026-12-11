@@ -9,6 +9,7 @@ import qtawesome as qta
 
 from .services.pdf_handler import PDFHandler
 from .services import DocumentManager, MeasurementService
+from .services.project_store import PROJECT_FILE_EXTENSION, PROJECT_FILE_FILTER
 from .services.pdf_exporter import PdfExportError, PdfFileLockedError
 from .controllers import ToolController, CanvasController
 from .ui.canvas import PDFCanvas, ToolMode
@@ -202,6 +203,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         if self.maybe_save_changes():
+            self.document_manager.cleanup_temp_dir()
             event.accept()
         else:
             event.ignore()
@@ -1084,10 +1086,22 @@ class MainWindow(QMainWindow):
 
     def save_project_as(self) -> bool:
         """ファイル保存ダイアログを表示して、名前を付けてプロジェクトを保存する。"""
+        if not self.model.pdf_path or not os.path.isfile(self.model.pdf_path):
+            QMessageBox.critical(
+                self,
+                "エラー",
+                "背景PDFが開かれていないか、元PDFファイルが見つからないためプロジェクトを保存できません。",
+            )
+            return False
+
         default_path = self.document_manager.get_suggested_save_path()
-        file_path, _ = QFileDialog.getSaveFileName(self, "名前を付けて保存", default_path, "JSON Files (*.json)")
+        file_path, _ = QFileDialog.getSaveFileName(
+            self, "名前を付けて保存", default_path, PROJECT_FILE_FILTER
+        )
         if not file_path:
             return False
+        if not file_path.lower().endswith(PROJECT_FILE_EXTENSION):
+            file_path += PROJECT_FILE_EXTENSION
         try:
             self.document_manager.save_project(file_path)
             QMessageBox.information(self, "保存", "プロジェクトを保存しました。")
@@ -1100,7 +1114,9 @@ class MainWindow(QMainWindow):
         if not self.maybe_save_changes():
             return
 
-        file_path, _ = QFileDialog.getOpenFileName(self, "プロジェクトを読み込み", "", "JSON Files (*.json)")
+        file_path, _ = QFileDialog.getOpenFileName(
+            self, "プロジェクトを読み込み", "", PROJECT_FILE_FILTER
+        )
         if not file_path:
             return
 
@@ -1111,6 +1127,7 @@ class MainWindow(QMainWindow):
             return
 
         pdf_loaded = False
+        recovered_with_alt_pdf = False
         pdf_path = loaded_model.pdf_path
         if pdf_path and os.path.exists(pdf_path):
             if self.pdf_handler.open_file(pdf_path):
@@ -1119,17 +1136,23 @@ class MainWindow(QMainWindow):
                 QMessageBox.warning(
                     self,
                     "警告",
-                    f"プロジェクトに設定されていた背景PDFを開けませんでした:\n{pdf_path}\n\nファイルが破損している可能性があります。別のPDFを選択してください。"
+                    "プロジェクトに含まれている背景PDFを開けませんでした。\n\nファイルが破損している可能性があります。別のPDFを選択してください。"
                 )
         else:
-            QMessageBox.warning(self, "警告", "プロジェクトに設定されていた背景PDFが見つかりません。再選択してください。")
+            QMessageBox.warning(
+                self,
+                "警告",
+                "プロジェクト内に背景PDFが見つかりません。代替のPDFを選択してください。"
+            )
 
         if not pdf_loaded:
             alt_path, _ = QFileDialog.getOpenFileName(self, "背景PDFを選択", "", "PDF Files (*.pdf)")
             if not alt_path:
+                self.document_manager.discard_pending_temp_dir()
                 QMessageBox.warning(self, "キャンセル", "背景PDFが選択されなかったため、プロジェクトの読み込みを中止しました。")
                 return
             if not self.pdf_handler.open_file(alt_path):
+                self.document_manager.discard_pending_temp_dir()
                 QMessageBox.critical(
                     self,
                     "エラー",
@@ -1137,8 +1160,10 @@ class MainWindow(QMainWindow):
                 )
                 return
             loaded_model.pdf_path = alt_path
+            loaded_model.source_pdf_name = os.path.basename(alt_path)
+            recovered_with_alt_pdf = True
 
-        self.document_manager.apply_loaded_project(loaded_model, file_path)
+        self.document_manager.apply_loaded_project(loaded_model, file_path, dirty=recovered_with_alt_pdf)
         self.options_bar.set_unit(self.model.unit)
         self.navigator.set_bg_settings(
             getattr(self.model, "bg_opacity", 1.0),
