@@ -15,6 +15,11 @@ from .clipboard_service import (
     CLIPBOARD_MIME_TYPE,
     CLIPBOARD_FORMAT_VERSION,
 )
+from .file_association import (
+    AssociationState,
+    AssociationStatus,
+    FileAssociationService,
+)
 
 __all__ = [
     "export_pdf_document",
@@ -28,4 +33,7 @@ __all__ = [
     "ClipboardService",
     "CLIPBOARD_MIME_TYPE",
     "CLIPBOARD_FORMAT_VERSION",
+    "AssociationState",
+    "AssociationStatus",
+    "FileAssociationService",
 ]

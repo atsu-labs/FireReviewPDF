@@ -5,22 +5,34 @@ from PySide6.QtWidgets import (
     QMessageBox, QDialogButtonBox, QGroupBox
 )
 
+from ..services.file_association import AssociationState, FileAssociationService
+
+
 class PreferencesDialog(QDialog):
     trigger_canvas_calibration = Signal(bool)  # True = all pages, False = current page only
     settings_updated = Signal()
 
-    def __init__(self, parent, model, current_page, total_pages, dpi=150.0):
+    def __init__(
+        self,
+        parent,
+        model,
+        current_page,
+        total_pages,
+        dpi=150.0,
+        association_service=None,
+    ):
         super().__init__(parent)
         self.main_window = parent
         self.model = model
         self.current_page = current_page
         self.total_pages = total_pages
         self.dpi = dpi
-        
+        self.association_service = association_service or FileAssociationService()
+
         self.selected_unit = self.model.unit
 
         self.setWindowTitle("環境設定")
-        self.setFixedSize(450, 480)
+        self.setFixedSize(500, 500)
         self.setStyleSheet("""
             QDialog {
                 background-color: #1e1e2e;
@@ -103,12 +115,15 @@ class PreferencesDialog(QDialog):
         self.tabs = QTabWidget()
         self.tab_general = QWidget()
         self.tab_calibration = QWidget()
+        self.tab_association = QWidget()
 
         self._setup_general_tab()
         self._setup_calibration_tab()
+        self._setup_association_tab()
 
         self.tabs.addTab(self.tab_general, "全般（単位設定）")
         self.tabs.addTab(self.tab_calibration, "キャリブレーション")
+        self.tabs.addTab(self.tab_association, "関連付け")
         layout.addWidget(self.tabs)
 
         # Standard dialog buttons (OK / Cancel)
@@ -369,6 +384,149 @@ class PreferencesDialog(QDialog):
     def _start_canvas_calibration(self):
         all_pages = self.rad_scope_all.isChecked()
         self.trigger_canvas_calibration.emit(all_pages)
+
+    def _setup_association_tab(self):
+        layout = QVBoxLayout(self.tab_association)
+        layout.setContentsMargins(15, 15, 15, 15)
+        layout.setSpacing(12)
+
+        desc = QLabel(
+            "Windows エクスプローラーで .frpdf ファイルをダブルクリックして "
+            "FireReviewPDF で開けるようにします（管理者権限不要）。"
+        )
+        desc.setWordWrap(True)
+        desc.setStyleSheet("font-size: 12px; color: #aaaacc;")
+        layout.addWidget(desc)
+
+        self.assoc_group = QGroupBox("現在の関連付け状態")
+        group_layout = QVBoxLayout(self.assoc_group)
+        group_layout.setContentsMargins(15, 15, 15, 15)
+        group_layout.setSpacing(8)
+
+        self.lbl_assoc_status = QLabel()
+        group_layout.addWidget(self.lbl_assoc_status)
+
+        cmd_title = QLabel("登録済みコマンド:")
+        cmd_title.setStyleSheet("font-size: 11px; color: #aaaacc;")
+        group_layout.addWidget(cmd_title)
+
+        self.lbl_assoc_command = QLabel()
+        self.lbl_assoc_command.setWordWrap(True)
+        self.lbl_assoc_command.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.lbl_assoc_command.setStyleSheet(
+            "font-size: 11px; color: #ffffff; background-color: #151521; "
+            "border: 1px solid #333344; border-radius: 4px; padding: 6px;"
+        )
+        group_layout.addWidget(self.lbl_assoc_command)
+
+        self.lbl_assoc_notice = QLabel()
+        self.lbl_assoc_notice.setWordWrap(True)
+        self.lbl_assoc_notice.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.lbl_assoc_notice.setStyleSheet("font-size: 11px; color: #cccccc;")
+        group_layout.addWidget(self.lbl_assoc_notice)
+
+        layout.addWidget(self.assoc_group)
+
+        btn_layout = QHBoxLayout()
+        btn_layout.setSpacing(10)
+
+        self.btn_register_assoc = QPushButton(".frpdf を関連付ける（登録／更新）")
+        self.btn_register_assoc.setStyleSheet("""
+            QPushButton {
+                background-color: #7c4dff;
+                color: white;
+                font-weight: bold;
+                border-radius: 4px;
+                padding: 8px 12px;
+            }
+            QPushButton:hover {
+                background-color: #966eff;
+            }
+            QPushButton:disabled {
+                background-color: #262638;
+                color: #666677;
+            }
+        """)
+        self.btn_register_assoc.clicked.connect(self._on_register_association)
+        btn_layout.addWidget(self.btn_register_assoc)
+
+        self.btn_unregister_assoc = QPushButton("関連付けを解除する")
+        self.btn_unregister_assoc.setStyleSheet("""
+            QPushButton {
+                background-color: #2a2a3d;
+                border: 1px solid #555566;
+                color: #ffffff;
+                font-weight: bold;
+                border-radius: 4px;
+                padding: 8px 12px;
+            }
+            QPushButton:hover {
+                background-color: #3d3d5c;
+                border-color: #7c4dff;
+            }
+            QPushButton:disabled {
+                background-color: #1c1c29;
+                border-color: #333344;
+                color: #666677;
+            }
+        """)
+        self.btn_unregister_assoc.clicked.connect(self._on_unregister_association)
+        btn_layout.addWidget(self.btn_unregister_assoc)
+
+        layout.addLayout(btn_layout)
+        layout.addStretch()
+
+        self._refresh_association_status()
+
+    def _refresh_association_status(self):
+        status = self.association_service.get_status()
+        state_labels = {
+            AssociationState.REGISTERED: ("状態: 登録済み", "#4caf50"),
+            AssociationState.NOT_REGISTERED: ("状態: 未登録", "#ffca28"),
+            AssociationState.DIFFERENT_PATH: ("状態: 別パス／別アプリで登録済み", "#ff9800"),
+            AssociationState.UNSUPPORTED: ("状態: 非対応（Windows 専用）", "#888899"),
+        }
+        label_text, color = state_labels.get(status.state, ("状態: 不明", "#ffffff"))
+        self.lbl_assoc_status.setText(label_text)
+        self.lbl_assoc_status.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {color};")
+        self.lbl_assoc_command.setText(status.registered_command or "なし")
+
+        notice_lines = [status.message]
+        if status.current_exe_path:
+            prefix = "現在の EXE" if status.is_frozen else "現在の実行パス"
+            notice_lines.append(f"{prefix}: {status.current_exe_path}")
+        self.lbl_assoc_notice.setText("\n".join(notice_lines))
+
+        self.btn_register_assoc.setEnabled(status.can_register)
+        self.btn_unregister_assoc.setEnabled(status.can_unregister)
+
+    def _on_register_association(self):
+        try:
+            self.association_service.register()
+        except Exception as e:
+            self._refresh_association_status()
+            QMessageBox.critical(self, "エラー", f".frpdf の関連付け登録に失敗しました:\n{e}")
+            return
+        self._refresh_association_status()
+        QMessageBox.information(
+            self,
+            "関連付け完了",
+            ".frpdf ファイルを現在の FireReviewPDF に関連付けました。",
+        )
+
+    def _on_unregister_association(self):
+        try:
+            self.association_service.unregister()
+        except Exception as e:
+            self._refresh_association_status()
+            QMessageBox.critical(self, "エラー", f".frpdf の関連付け解除に失敗しました:\n{e}")
+            return
+        self._refresh_association_status()
+        QMessageBox.information(
+            self,
+            "関連付け解除",
+            ".frpdf ファイルの関連付けを解除しました。",
+        )
 
     def _on_accept(self):
         # Apply Unit Change if changed

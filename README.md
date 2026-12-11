@@ -14,6 +14,7 @@
   * **上書き保存 (`Ctrl + S`):** 保存先パスが設定済みの場合はダイアログを表示せず即座に上書き保存します（未設定時は保存ダイアログを表示）。
   * **名前を付けて保存 (`Ctrl + Shift + S`):** 常に保存ダイアログを表示して新規パスへ保存します。初期ファイル名として既存プロジェクト名または背景PDF名（`.frpdf`）が自動提案されます（背景PDF未読込・元PDF欠損時はエラーを表示し、不完全なプロジェクト保存を防止します）。
   * **一時展開管理と背景PDF再選択フォールバック:** `.frpdf` 読み込み時は同梱された背景PDFをアプリ管理下の一時ディレクトリへ安全に展開し、プロジェクト切替・新規PDF読込・アプリ終了時に自動クリーンアップします。また、パッケージ内の背景PDFが欠損・破損している場合は警告表示後に代替PDFを選択して復旧できます（復旧直後は未保存状態として保存を促します）。
+  * **Windows ファイル関連付けとダブルクリック起動（EXE 実行時）:** 環境設定ダイアログの「関連付け」タブから管理者権限不要（`HKCU\Software\Classes`）で `.frpdf` を現在の EXE へ関連付け登録／解除でき、コマンドライン引数（ダブルクリック起動等）による `.frpdf` および `.pdf` の直接オープンに対応しています。
 * **未保存変更の検知と保護:**
   * 編集による未保存の変更（ダーティ状態）がある場合、ウィンドウタイトルのファイル名末尾に `*` マークを表示します。
   * アプリ終了時や新規PDF・別プロジェクトの読み込み時に未保存の変更がある場合、保存確認ダイアログを表示して作業データの誤消失を防止します。
@@ -183,6 +184,7 @@ PyInstaller を使用して、単一実行可能ファイル（Onefile 形式）
   * **`ToolController`:** アクティブツールの切り替え、ツールオプションバーの設定値・線色と塗色の連動状態・ツール別デフォルトスタイル管理を担当。
   * **`ClipboardService`:** OSクリップボードのカスタムMIME（`application/x-firereview-annotations+json`）による注釈データのシリアライズ／デシリアライズ、連続貼付オフセットおよびページ境界クランプ、貼付先ページ縮尺に応じた再計算／未計算リセットを担当。
   * **`DocumentManager`:** `.frpdf` プロジェクトおよびPDFのファイル読み書き、展開先一時ディレクトリのライフサイクル管理、保存パス管理、未保存変更の追跡（ダーティフラグ管理・シグナル通知）をカプセル化。
+  * **`FileAssociationService`:** Windows レジストリ（`HKCU\Software\Classes`）への `.frpdf` 拡張子関連付けの登録・更新・解除・状態判定、および `SHChangeNotify` によるシェル即時通知を担当。
   * **`MeasurementService`:** キャリブレーション値の計算、実寸法（距離・面積・半径）の算出、単位変換・表示フォーマット等のピュアな計算ロジックをGUIから完全分離。
 * **アノテーションモデル:**
   * 基底クラス `BaseAnnotation` と図形固有の派生クラス（`CircleAnnotation`, `ArcAnnotation`, `CloudAnnotation`, `TextAnnotation` 等）によるポリモーフィズム設計。
@@ -219,7 +221,7 @@ FireReviewPDF/
 │   ├── main.py                 # アプリケーションの起動用エントリーポイント
 │   └── firereview/            # メインパッケージ
 │       ├── __init__.py
-│       ├── app.py              # アプリケーションの初期化・フォント設定・起動制御
+│       ├── app.py              # アプリケーションの初期化・起動引数パース・起動制御
 │       ├── main_window.py      # メインウィンドウ（Orchestrator、UI統合・ショートカット制御）
 │       ├── models.py           # データモデル定義（DrawingModel、BaseAnnotation、図形別派生クラス）
 │       ├── controllers/        # UI・モデル連携コントローラー層
@@ -231,6 +233,7 @@ FireReviewPDF/
 │       │   ├── __init__.py
 │       │   ├── clipboard_service.py # OSクリップボード（カスタムMIME）連携・複製・配置計算サービス
 │       │   ├── document_manager.py # プロジェクト(.frpdf)・PDF入出力・一時ディレクトリ・ダーティ管理
+│       │   ├── file_association.py # Windows レジストリ関連付け登録・解除・状態確認サービス
 │       │   ├── measurement_service.py # スケール計算・実寸法計測・単位変換サービス
 │       │   ├── pdf_exporter.py # アノテーション合成・アトミックPDF出力オーケストレーター
 │       │   ├── pdf_handler.py  # PyMuPDFを使用したPDF描画・高解像度クリップ・グレースケール・LRUキャッシュ・サイズ解析
@@ -246,7 +249,7 @@ FireReviewPDF/
 │       │   └── project_store.py# ZIP(.frpdf)形式による背景PDF同梱プロジェクトのセーブ＆ロード
 │       └── ui/                 # UIコンポーネント・キャンバス描画層
 │           ├── __init__.py
-│           ├── preferences_dialog.py # キャリブレーション・単位切り替え統合設定ダイアログ
+│           ├── preferences_dialog.py # 全般（単位）・キャリブレーション・関連付け統合設定ダイアログ
 │           ├── styles.py       # アプリケーションQSSスタイル（モダンダークテーマ）
 │           ├── assets/         # UI用各種アイコンアセット（arrow_up.svg, arrow_down.svg, check.svg）
 │           ├── dialogs/        # 各種ダイアログ群
@@ -304,6 +307,7 @@ FireReviewPDF/
     ├── test_issue_67_menubar_settings.py
     ├── test_issue_70_cloud_annotation.py
     ├── test_issue_82_multi_select.py
+    ├── test_issue_87_file_association.py
     ├── test_issue_90_copy_cut_paste.py
     ├── test_issue_93_text_tool_click.py
     ├── test_issue_94_backspace_inplace_editing.py

@@ -1037,29 +1037,34 @@ class MainWindow(QMainWindow):
     def on_delete_multiple_items(self, item_ids):
         self.canvas_controller.on_delete_multiple_items(item_ids)
 
+    def open_pdf_path(self, file_path: str) -> bool:
+        """指定されたパスのPDF図面を読み込む（確認ダイアログなし）"""
+        if self.document_manager.open_pdf(file_path):
+            self.options_bar.set_unit(self.model.unit)
+            self.navigator.set_bg_settings(
+                getattr(self.model, "bg_opacity", 1.0),
+                getattr(self.model, "bg_grayscale", False)
+            )
+            self.canvas.set_background_opacity(getattr(self.model, "bg_opacity", 1.0))
+            self.current_page = 0
+            self._load_thumbnails()
+            self.update_page_view()
+            self.canvas.reset_view()
+            return True
+        QMessageBox.critical(
+            self,
+            "エラー",
+            f"PDFファイルを開けませんでした:\n{file_path}\n\nファイルが破損しているか、アクセス権限がない可能性があります。"
+        )
+        return False
+
     def open_pdf(self):
         if not self.maybe_save_changes():
             return
 
         file_path, _ = QFileDialog.getOpenFileName(self, "PDF図面を開く", "", "PDF Files (*.pdf)")
         if file_path:
-            if self.document_manager.open_pdf(file_path):
-                self.options_bar.set_unit(self.model.unit)
-                self.navigator.set_bg_settings(
-                    getattr(self.model, "bg_opacity", 1.0),
-                    getattr(self.model, "bg_grayscale", False)
-                )
-                self.canvas.set_background_opacity(getattr(self.model, "bg_opacity", 1.0))
-                self.current_page = 0
-                self._load_thumbnails()
-                self.update_page_view()
-                self.canvas.reset_view()
-            else:
-                QMessageBox.critical(
-                    self,
-                    "エラー",
-                    f"PDFファイルを開けませんでした:\n{file_path}\n\nファイルが破損しているか、アクセス権限がない可能性があります。"
-                )
+            self.open_pdf_path(file_path)
 
     def swap_pdf(self):
         file_path, _ = QFileDialog.getOpenFileName(self, "背景PDFを差し替え", "", "PDF Files (*.pdf)")
@@ -1122,21 +1127,13 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "エラー", f"プロジェクトの保存に失敗しました:\n{e}")
             return False
 
-    def load_project(self):
-        if not self.maybe_save_changes():
-            return
-
-        file_path, _ = QFileDialog.getOpenFileName(
-            self, "プロジェクトを読み込み", "", PROJECT_FILE_FILTER
-        )
-        if not file_path:
-            return
-
+    def load_project_path(self, file_path: str) -> bool:
+        """指定されたパスの .frpdf プロジェクトを読み込む（確認ダイアログなし）"""
         try:
             loaded_model = self.document_manager.load_project(file_path)
         except Exception as e:
             QMessageBox.critical(self, "エラー", f"プロジェクトファイルの読み込みに失敗しました:\n{e}")
-            return
+            return False
 
         pdf_loaded = False
         recovered_with_alt_pdf = False
@@ -1162,7 +1159,7 @@ class MainWindow(QMainWindow):
             if not alt_path:
                 self.document_manager.discard_pending_temp_dir()
                 QMessageBox.warning(self, "キャンセル", "背景PDFが選択されなかったため、プロジェクトの読み込みを中止しました。")
-                return
+                return False
             if not self.pdf_handler.open_file(alt_path):
                 self.document_manager.discard_pending_temp_dir()
                 QMessageBox.critical(
@@ -1170,7 +1167,7 @@ class MainWindow(QMainWindow):
                     "エラー",
                     f"選択されたPDFファイルを開けませんでした:\n{alt_path}\n\nファイルが破損しているか、アクセス権限がない可能性があります。"
                 )
-                return
+                return False
             loaded_model.pdf_path = alt_path
             loaded_model.source_pdf_name = os.path.basename(alt_path)
             recovered_with_alt_pdf = True
@@ -1186,6 +1183,46 @@ class MainWindow(QMainWindow):
         self._load_thumbnails()
         self.update_page_view()
         self.canvas.reset_view()
+        return True
+
+    def load_project(self):
+        if not self.maybe_save_changes():
+            return
+
+        file_path, _ = QFileDialog.getOpenFileName(
+            self, "プロジェクトを読み込み", "", PROJECT_FILE_FILTER
+        )
+        if not file_path:
+            return
+
+        self.load_project_path(file_path)
+
+    def open_startup_file(self, file_path: str) -> bool:
+        """起動時のコマンドライン引数で渡された .frpdf または .pdf を開く"""
+        if not file_path:
+            return False
+
+        target_path = os.path.abspath(file_path)
+        if not os.path.isfile(target_path):
+            QMessageBox.warning(
+                self,
+                "ファイルが見つかりません",
+                f"指定されたファイルが見つかりませんでした:\n{file_path}",
+            )
+            return False
+
+        ext = os.path.splitext(target_path)[1].lower()
+        if ext == PROJECT_FILE_EXTENSION:
+            return self.load_project_path(target_path)
+        if ext == ".pdf":
+            return self.open_pdf_path(target_path)
+
+        QMessageBox.warning(
+            self,
+            "未対応のファイル形式",
+            f"指定されたファイル形式には対応していません（.frpdf / .pdf のみ対応）:\n{file_path}",
+        )
+        return False
 
     def export_pdf(self):
         if not self.pdf_handler.doc or not self.model.pdf_path:
