@@ -427,7 +427,7 @@ class PropertyPanel(QWidget):
         self.selected_item_ids = [item_id] if item_id else []
         self.current_item_type = item_type
         
-        type_names = {"line": "直線（計測）", "polyline": "直線", "polygon": "矩形", "cloud": "雲マーク", "circle": "円", "text": "テキスト", "marker": "マーカー", "arc": "円弧"}
+        type_names = {"line": "直線（計測）", "polyline": "直線", "polygon": "多角形", "cloud": "雲マーク", "circle": "円", "text": "テキスト", "marker": "マーカー", "arc": "円弧"}
         self.type_title.setText(type_names.get(item_type, "要素"))
         self.sub_title.setText("選択中の要素")
         self.delete_btn.setText("この要素を削除")

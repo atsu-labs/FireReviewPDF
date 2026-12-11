@@ -10,6 +10,7 @@ class ToolMode:
     DRAW_LEGEND = 10
     DRAW_ARC = 11
     DRAW_CLOUD = 12
+    DRAW_RECTANGLE_DRAG = 13  # Axis-aligned rectangle by dragging diagonal
 
 
 

@@ -3,6 +3,7 @@ from PySide6.QtGui import QPen, QColor
 from .base_tool import BaseCanvasTool
 from ..items import CloudItem
 from ..enums import ToolMode
+from ..utils import make_axis_aligned_rect_points
 
 
 class CloudTool(BaseCanvasTool):
@@ -12,24 +13,7 @@ class CloudTool(BaseCanvasTool):
 
     @staticmethod
     def _make_rect_points(start: QPointF, end: QPointF, shift_held: bool = False) -> list[QPointF]:
-        dx = end.x() - start.x()
-        dy = end.y() - start.y()
-        if shift_held:
-            size = max(abs(dx), abs(dy))
-            sx = 1.0 if dx >= 0 else -1.0
-            sy = 1.0 if dy >= 0 else -1.0
-            end = QPointF(start.x() + sx * size, start.y() + sy * size)
-
-        x1 = min(start.x(), end.x())
-        x2 = max(start.x(), end.x())
-        y1 = min(start.y(), end.y())
-        y2 = max(start.y(), end.y())
-        return [
-            QPointF(x1, y1),
-            QPointF(x2, y1),
-            QPointF(x2, y2),
-            QPointF(x1, y2),
-        ]
+        return make_axis_aligned_rect_points(start, end, shift_held)
 
     def mouse_press(self, event, scene):
         if event.button() == Qt.LeftButton:

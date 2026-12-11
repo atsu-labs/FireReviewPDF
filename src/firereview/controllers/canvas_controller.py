@@ -125,13 +125,16 @@ class CanvasController:
         return ann
 
     # --- 描画完了イベントハンドラ群 ---
-    def on_polygon_complete(self, points):
+    def on_polygon_complete(self, points, description: str = "多角形の追加"):
         ann = self._create_annotation("polygon", points, real_value=0.0, text="")
         ann.color = self.tool_controller.current_shape_color
         ann.line_width = self.tool_controller.current_line_width
         ann.fill_color = self.tool_controller.current_fill_color
         ann.fill_opacity = self.tool_controller.current_fill_opacity
-        self.undo_stack.push(AddCommand(self, ann, description="矩形・多角形の追加"))
+        self.undo_stack.push(AddCommand(self, ann, description=description))
+
+    def on_rectangle_complete(self, points):
+        self.on_polygon_complete(points, description="長方形の追加")
 
     def on_cloud_complete(self, points):
         ann = self._create_annotation("cloud", points, real_value=0.0, text="")

@@ -118,7 +118,8 @@ class TestCanvasKeyboardShortcuts:
         key_cases = [
             (Qt.Key_H, ToolMode.NONE),
             (Qt.Key_L, ToolMode.DRAW_LINE),
-            (Qt.Key_R, ToolMode.POLYGON_AREA),
+            (Qt.Key_R, ToolMode.DRAW_RECTANGLE_DRAG),
+            (Qt.Key_P, ToolMode.POLYGON_AREA),
             (Qt.Key_C, ToolMode.DRAW_CIRCLE_DRAG),
             (Qt.Key_T, ToolMode.TEXT),
             (Qt.Key_M, ToolMode.DRAW_MARKER),
@@ -165,7 +166,8 @@ class TestMainWindowNavigationAndShortcuts:
         assert "選択 (V)" in tips
         assert "パン (H)" in tips
         assert "直線（折れ線） (L)" in tips
-        assert "矩形 (R)" in tips
+        assert "長方形 (R)" in tips
+        assert "多角形 (P)" in tips
         assert "円 (C)" in tips
         assert "テキスト (T)" in tips
         assert "マーカー (M)" in tips
