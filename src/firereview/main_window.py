@@ -352,6 +352,7 @@ class MainWindow(QMainWindow):
         # Node editing connections
         self.prop_panel.node_edit_toggled.connect(self.on_node_edit_toggled)
         self.canvas.item_points_updated.connect(self.on_canvas_item_points_updated)
+        self.canvas.node_edit_started.connect(self.on_canvas_node_edit_started)
         self.canvas.node_edit_ended.connect(self.on_canvas_node_edit_ended)
         
         content_area.addWidget(self.prop_panel)
@@ -797,7 +798,10 @@ class MainWindow(QMainWindow):
             return
 
         focus = QApplication.focusWidget() or self.focusWidget()
-        if not isinstance(focus, (QLineEdit, QTextEdit, QPlainTextEdit, QSpinBox, QDoubleSpinBox)):
+        if (
+            not isinstance(focus, (QLineEdit, QTextEdit, QPlainTextEdit, QSpinBox, QDoubleSpinBox))
+            and not getattr(self.canvas, "active_edit_mode", False)
+        ):
             if event.modifiers() == Qt.NoModifier:
                 key_map = {
                     Qt.Key_V: ToolMode.SELECT,
@@ -1015,6 +1019,10 @@ class MainWindow(QMainWindow):
 
     def on_node_edit_toggled(self, item_id, active):
         self.canvas_controller.on_node_edit_toggled(item_id, active)
+        self._update_edit_actions_state()
+
+    def on_canvas_node_edit_started(self, item_id):
+        self.canvas_controller.on_canvas_node_edit_started(item_id)
         self._update_edit_actions_state()
 
     def on_canvas_node_edit_ended(self, item_id):

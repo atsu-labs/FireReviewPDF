@@ -42,6 +42,7 @@ class PDFCanvas(QGraphicsView):
     
     # Node editing signals
     item_points_updated = Signal(str, list)  # id, list of QPointF
+    node_edit_started = Signal(str)          # id
     node_edit_ended = Signal(str)            # id
 
     def __init__(self, parent=None):
@@ -263,6 +264,9 @@ class PDFCanvas(QGraphicsView):
             if self.active_edit_mode and self.editing_item_id != item_id:
                 self.set_active_edit_item(self.editing_item_id, False)
 
+        self.end_node_editing()
+        self.end_label_editing()
+
         self.active_edit_mode = active
         self.editing_item_id = item_id if active else None
 
@@ -287,6 +291,9 @@ class PDFCanvas(QGraphicsView):
                         
                         self._original_accepted_buttons[item] = item.acceptedMouseButtons()
                         item.setAcceptedMouseButtons(Qt.NoButton)
+                        for child in item.childItems():
+                            self._original_accepted_buttons[child] = child.acceptedMouseButtons()
+                            child.setAcceptedMouseButtons(Qt.NoButton)
         else:
             for item in self.scene.items():
                 if self._is_background_layer_item(item):
@@ -311,20 +318,26 @@ class PDFCanvas(QGraphicsView):
             target_item = self.annotation_items.get(item_id)
             if target_item:
                 target_item.setSelected(True)
+                target_item.setData(1, target_item.pos())
         self.viewport().update()
 
     def _set_items_interactive(self, interactive):
         for item in self.scene.items():
             if self._is_background_layer_item(item):
                 continue
-            if item.data(0):
+            iid = item.data(0)
+            if iid:
+                allow_item = interactive and (
+                    not self.active_edit_mode or iid == self.editing_item_id
+                )
                 if item.data(3) == "label":
-                    is_editing = (self.editing_label_item_id == item.data(0))
-                    item.setFlag(QGraphicsItem.ItemIsSelectable, interactive and is_editing)
-                    item.setFlag(QGraphicsItem.ItemIsMovable, interactive and is_editing)
+                    is_editing = (self.editing_label_item_id == iid)
+                    item.setFlag(QGraphicsItem.ItemIsSelectable, allow_item and is_editing)
+                    item.setFlag(QGraphicsItem.ItemIsMovable, allow_item and is_editing)
                 else:
-                    item.setFlag(QGraphicsItem.ItemIsSelectable, interactive)
-                    item.setFlag(QGraphicsItem.ItemIsMovable, interactive)
+                    item.setFlag(QGraphicsItem.ItemIsSelectable, allow_item)
+                    is_node_editing = (self.editing_node_item_id == iid)
+                    item.setFlag(QGraphicsItem.ItemIsMovable, allow_item and not is_node_editing)
 
     def _clear_temp_items(self):
         def _safe_remove(item):
@@ -580,13 +593,92 @@ class PDFCanvas(QGraphicsView):
             event.accept()
             return
 
+        # Space押下時の一時パン
+        if getattr(self, '_space_held', False) and event.button() == Qt.LeftButton:
+            self._space_pan_active = True
+            self._space_pan_last = event.pos()
+            self.setCursor(Qt.ClosedHandCursor)
+            event.accept()
+            return
+
         # ★最優先: 個別オブジェクト編集モード中のガード＆貫通処理★
         if self.active_edit_mode:
+            pos = self.mapToScene(event.pos())
+            items_at_pos = self.scene.items(pos, Qt.IntersectsItemShape, Qt.DescendingOrder, self.transform())
+
             if event.button() == Qt.LeftButton:
-                pos = self.mapToScene(event.pos())
+                focus_item = self.scene.focusItem()
+                if isinstance(focus_item, CustomTextItem) and focus_item not in items_at_pos:
+                    focus_item.clearFocus()
+
+                if self.editing_label_item_id:
+                    target_label = None
+                    for item_at_pos in items_at_pos:
+                        cur = item_at_pos
+                        while cur:
+                            if (
+                                isinstance(cur, CustomTextItem)
+                                and cur.data(3) == "label"
+                                and cur.data(0) == self.editing_label_item_id
+                            ):
+                                target_label = cur
+                                break
+                            cur = cur.parentItem()
+                        if target_label is not None:
+                            break
+
+                    if target_label is not None:
+                        tool = self._get_active_tool()
+                        if tool and hasattr(tool, "begin_item_drag"):
+                            tool.begin_item_drag(target_label, self.scene, pos)
+                        else:
+                            self.scene.clearSelection()
+                            target_label.setSelected(True)
+                            target_label.setData(1, target_label.pos())
+                            super().mousePressEvent(event)
+                        event.accept()
+                        return
+
+                    self.end_label_editing()
+                    event.accept()
+                    return
+
+                if self.editing_node_item_id:
+                    clicked_handle = next(
+                        (it for it in items_at_pos if isinstance(it, VertexHandleItem)),
+                        None,
+                    )
+                    if clicked_handle is not None:
+                        super().mousePressEvent(event)
+                        return
+
+                    is_edit_target = False
+                    for item_at_pos in items_at_pos:
+                        cur = item_at_pos
+                        while cur:
+                            if cur.data(0) == self.editing_node_item_id:
+                                is_edit_target = True
+                                break
+                            cur = cur.parentItem()
+                        if is_edit_target:
+                            break
+
+                    if not is_edit_target:
+                        target_item = self.annotation_items.get(self.editing_node_item_id)
+                        if target_item:
+                            best_idx, _, _ = self._find_closest_edge(target_item, pos)
+                            if best_idx != -1:
+                                is_edit_target = True
+
+                    if is_edit_target:
+                        event.accept()
+                        return
+
+                    self.end_node_editing()
+                    event.accept()
+                    return
+
                 clicked_edit_item = False
-                
-                items_at_pos = self.scene.items(pos, Qt.IntersectsItemShape, Qt.DescendingOrder, self.transform())
                 for item_at_pos in items_at_pos:
                     temp_item = item_at_pos
                     while temp_item:
@@ -596,35 +688,94 @@ class PDFCanvas(QGraphicsView):
                         temp_item = temp_item.parentItem()
                     if clicked_edit_item:
                         break
-                
+
                 if clicked_edit_item:
                     target_item = self.annotation_items.get(self.editing_item_id)
                     if target_item:
-                        self.scene.clearSelection()
-                        target_item.setSelected(True)
-                    super().mousePressEvent(event)
+                        if (
+                            isinstance(target_item, CustomTextItem)
+                            and (target_item.textInteractionFlags() & Qt.TextEditorInteraction)
+                        ):
+                            super().mousePressEvent(event)
+                            return
+                        was_selected = target_item.isSelected()
+                        tool = self._get_active_tool()
+                        if tool and hasattr(tool, "begin_item_drag"):
+                            tool.begin_item_drag(target_item, self.scene, pos)
+                        else:
+                            self.scene.clearSelection()
+                            target_item.setSelected(True)
+                            target_item.setData(1, target_item.pos())
+                            super().mousePressEvent(event)
+                        if not was_selected:
+                            self.item_selected.emit(self.editing_item_id)
+                    event.accept()
                 else:
                     event.accept()
                 return
             elif event.button() == Qt.RightButton:
-                pos = self.mapToScene(event.pos())
-                item = self.scene.itemAt(pos, self.transform())
-                while item and not item.data(0) and item.parentItem():
-                    item = item.parentItem()
-                if item and item.data(0) == self.editing_item_id:
-                    self._show_object_context_menu(event.globalPosition().toPoint(), item.data(0))
+                if self.editing_node_item_id:
+                    handle_item = next(
+                        (it for it in items_at_pos if isinstance(it, VertexHandleItem)),
+                        None,
+                    )
+                    if handle_item is not None:
+                        self._show_vertex_context_menu(event.globalPosition().toPoint(), handle_item)
+                        event.accept()
+                        return
+
+                    target_item = self.annotation_items.get(self.editing_node_item_id)
+                    if target_item:
+                        best_idx, best_proj, _ = self._find_closest_edge(target_item, pos)
+                        if best_idx != -1:
+                            self._show_edge_context_menu(
+                                event.globalPosition().toPoint(), target_item, best_idx, best_proj
+                            )
+                            event.accept()
+                            return
+
+                    self._show_edit_exit_context_menu(event.globalPosition().toPoint())
                     event.accept()
                     return
+
+                if self.editing_label_item_id:
+                    hit_label = False
+                    for item_at_pos in items_at_pos:
+                        cur = item_at_pos
+                        while cur:
+                            if (
+                                isinstance(cur, CustomTextItem)
+                                and cur.data(3) == "label"
+                                and cur.data(0) == self.editing_label_item_id
+                            ):
+                                hit_label = True
+                                break
+                            cur = cur.parentItem()
+                        if hit_label:
+                            break
+
+                    if hit_label:
+                        self._show_object_context_menu(event.globalPosition().toPoint(), self.editing_item_id)
+                    else:
+                        self.end_label_editing()
+                    event.accept()
+                    return
+
+                clicked_edit_item = False
+                for item_at_pos in items_at_pos:
+                    temp_item = item_at_pos
+                    while temp_item:
+                        if temp_item.data(0) == self.editing_item_id:
+                            clicked_edit_item = True
+                            break
+                        temp_item = temp_item.parentItem()
+                    if clicked_edit_item:
+                        break
+
+                if clicked_edit_item:
+                    self._show_object_context_menu(event.globalPosition().toPoint(), self.editing_item_id)
                 event.accept()
                 return
-
-        # Space押下時の一時パン
-        if getattr(self, '_space_held', False) and event.button() == Qt.LeftButton:
-            self._space_pan_active = True
-            self._space_pan_last = event.pos()
-            self.setCursor(Qt.ClosedHandCursor)
-            event.accept()
-            return
 
         # Delegate event handling to current tool
         tool = self._get_active_tool()
@@ -759,8 +910,8 @@ class PDFCanvas(QGraphicsView):
                 event.accept()
                 return
 
-            # (5) オブジェクト選択中なら選択解除
-            if self.scene.selectedItems():
+            # (5) オブジェクト選択中なら選択解除（個別編集モード中は対象選択を維持）
+            if not self.active_edit_mode and self.scene.selectedItems():
                 self.scene.clearSelection()
                 self.selection_cleared.emit()
                 self.selection_changed.emit([])
@@ -803,9 +954,13 @@ class PDFCanvas(QGraphicsView):
                 event.accept()
                 return
 
-        # 4. 主要ツールのシングルキー切替（修飾キーなし＆テキスト入力中以外）
+        # 4. 主要ツールのシングルキー切替（修飾キーなし＆テキスト入力中・個別編集モード以外）
         #    既存注釈のインプレース編集中も文字入力を優先する (#94)
-        if event.modifiers() == Qt.NoModifier and self.get_active_text_editor_item() is None:
+        if (
+            event.modifiers() == Qt.NoModifier
+            and self.get_active_text_editor_item() is None
+            and not self.active_edit_mode
+        ):
             key_map = {
                 Qt.Key_V: ToolMode.SELECT,
                 Qt.Key_H: ToolMode.NONE,  # パン
@@ -1601,7 +1756,6 @@ class PDFCanvas(QGraphicsView):
 
     def start_node_editing(self, item_id):
         self.end_node_editing()
-        self.editing_node_item_id = item_id
         
         target_item = None
         for item in self.scene.items():
@@ -1616,6 +1770,8 @@ class PDFCanvas(QGraphicsView):
         points = self._get_item_points(target_item)
         if not points:
             return
+
+        self.editing_node_item_id = item_id
             
         for i, pt in enumerate(points):
             # Skip the first node (text box position itself) for CustomTextItem
@@ -1627,6 +1783,7 @@ class PDFCanvas(QGraphicsView):
             self.vertex_handles.append(handle)
             
         target_item.setFlag(QGraphicsItem.ItemIsMovable, False)
+        self.node_edit_started.emit(item_id)
         self.viewport().update()
 
     def end_node_editing(self):
@@ -1647,9 +1804,16 @@ class PDFCanvas(QGraphicsView):
             if item.data(0) == ended_id:
                 if item.parentItem() and item.parentItem().data(0) == ended_id:
                     continue
-                if self.tool_mode == ToolMode.SELECT:
+                if self.tool_mode == ToolMode.SELECT and (
+                    not self.active_edit_mode or ended_id == self.editing_item_id
+                ):
                     item.setFlag(QGraphicsItem.ItemIsMovable, True)
                 break
+        if self.active_edit_mode and self.editing_item_id:
+            target_item = self.annotation_items.get(self.editing_item_id)
+            if target_item:
+                target_item.setSelected(True)
+                target_item.setData(1, target_item.pos())
         self.node_edit_ended.emit(ended_id)
         self.viewport().update()
 
@@ -1691,6 +1855,11 @@ class PDFCanvas(QGraphicsView):
                     
         interactive = (self.tool_mode == ToolMode.SELECT)
         self._set_items_interactive(interactive)
+        if self.active_edit_mode and self.editing_item_id:
+            target_item = self.annotation_items.get(self.editing_item_id)
+            if target_item:
+                target_item.setSelected(True)
+                target_item.setData(1, target_item.pos())
         self.viewport().update()
 
     def _get_item_points(self, item):

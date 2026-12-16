@@ -577,6 +577,13 @@ class CanvasController:
         else:
             self.canvas.end_node_editing()
 
+    def on_canvas_node_edit_started(self, item_id: str):
+        if (
+            getattr(self.prop_panel, "current_item_id", None) == item_id
+            and hasattr(self.prop_panel, "set_node_edit_active")
+        ):
+            self.prop_panel.set_node_edit_active(True)
+
     def on_canvas_node_edit_ended(self, item_id: str):
         self.prop_panel.set_node_edit_active(False)
 
@@ -965,20 +972,21 @@ class CanvasController:
             self.on_item_selected(item_id)
 
     def on_object_edit_toggled_from_panel(self, item_id: str, active: bool):
-        self.canvas.set_active_edit_item(item_id, active)
-        self.navigator.set_editing_object(item_id, active)
-
         if active:
             self.set_tool_fn(ToolMode.SELECT)
+            self.canvas.set_active_edit_item(item_id, True)
+            self.navigator.set_editing_object(item_id, True)
+            self.on_item_selected(item_id)
+        else:
+            self.canvas.set_active_edit_item(item_id, False)
+            self.navigator.set_editing_object(item_id, False)
+            self.on_selection_cleared()
 
         if hasattr(self.tool_controller, 'toolbar') and self.tool_controller.toolbar:
             for btn in getattr(self.tool_controller.toolbar, 'tool_btns', []):
                 mode = btn.property("tool_mode")
                 if mode != ToolMode.SELECT:
                     btn.setEnabled(not active)
-
-        if hasattr(self.prop_panel, 'node_edit_btn'):
-            self.prop_panel.node_edit_btn.setEnabled(not active)
 
     def render_single_annotation(
         self, ann: BaseAnnotation, current_scale_factor: Optional[float] = None

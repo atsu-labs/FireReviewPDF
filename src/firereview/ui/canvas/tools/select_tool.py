@@ -120,6 +120,22 @@ class SelectTool(BaseCanvasTool):
             if iid in target_ids and (item.flags() & QGraphicsItem.ItemIsSelectable):
                 item.setSelected(True)
 
+    def begin_item_drag(self, item, scene, scene_pos: QPointF):
+        """個別編集モード等で指定アイテム（図形またはラベル）のドラッグを開始する"""
+        self._reset_drag_state(scene)
+        scene.clearSelection()
+        item.setSelected(True)
+        self._store_selected_initial_positions(scene)
+        self._dragging_items = True
+        self._drag_start_scene_pos = scene_pos
+        self._drag_initial_positions = {
+            sel: sel.pos()
+            for sel in scene.selectedItems()
+            if not self.canvas._is_background_layer_item(sel)
+            and (sel.flags() & QGraphicsItem.ItemIsMovable)
+        }
+        self.canvas.viewport().update()
+
     def mouse_press(self, event, scene):
         pos = self.canvas.mapToScene(event.pos())
 
