@@ -898,6 +898,7 @@ class PDFCanvas(QGraphicsView):
             txt_item.setParentItem(line)
             txt_item.label_offset = offset
             txt_item.setData(0, item_id)
+            txt_item.setData(1, txt_item.pos())
             txt_item.setData(3, "label")
             interactive = (self.tool_mode == ToolMode.SELECT)
             is_editing = (self.editing_label_item_id == item_id)
@@ -985,6 +986,7 @@ class PDFCanvas(QGraphicsView):
             txt_item.setParentItem(poly)
             txt_item.label_offset = offset
             txt_item.setData(0, item_id)
+            txt_item.setData(1, txt_item.pos())
             txt_item.setData(3, "label")
             interactive = (self.tool_mode == ToolMode.SELECT)
             is_editing = (self.editing_label_item_id == item_id)
@@ -1054,6 +1056,7 @@ class PDFCanvas(QGraphicsView):
             txt_item.setParentItem(circle)
             txt_item.label_offset = offset
             txt_item.setData(0, item_id)
+            txt_item.setData(1, txt_item.pos())
             txt_item.setData(3, "label")
             interactive = (self.tool_mode == ToolMode.SELECT)
             is_editing = (self.editing_label_item_id == item_id)
@@ -1115,6 +1118,7 @@ class PDFCanvas(QGraphicsView):
             txt_item.setParentItem(item)
             txt_item.label_offset = offset
             txt_item.setData(0, item_id)
+            txt_item.setData(1, txt_item.pos())
             txt_item.setData(3, "label")
             interactive = (self.tool_mode == ToolMode.SELECT)
             is_editing = (self.editing_label_item_id == item_id)
@@ -1342,6 +1346,7 @@ class PDFCanvas(QGraphicsView):
                             ref_pos = QPointF(center.x() + (radius_px + 10) * math.cos(mid_rad),
                                               center.y() + (radius_px + 10) * math.sin(mid_rad))
                             child.setPos(ref_pos + offset)
+                            child.setData(1, child.pos())
                 
                 if isinstance(item, LegendItem):
                     if "font_size" in attrs:
@@ -1468,7 +1473,7 @@ class PDFCanvas(QGraphicsView):
                         l_end = attrs.get("leader_end_point", txt.leader_end_point)
                         txt.set_leader(has_l, l_end)
 
-                if "text" in attrs and attrs["text"].strip() and not text_items and not isinstance(item, QGraphicsTextItem):
+                if "text" in attrs and attrs["text"].strip() and not text_items and not isinstance(item, (QGraphicsTextItem, CloudItem)):
                     color_str = item.pen().color().name() if hasattr(item, 'pen') else "#7c4dff"
                     ff = attrs.get("font_family", "BIZ UDゴシック")
                     fs = attrs.get("font_size", 12)

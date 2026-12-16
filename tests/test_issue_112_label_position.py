@@ -222,6 +222,7 @@ class TestIssue112OtherShapesLabelConsistency:
         # 円弧中央 (250, 200) をドラッグして (+20, +30) 移動
         _drag_selected_item(qtbot, canvas, QPointF(250, 200), QPointF(20, 30))
         assert label.scenePos() == QPointF(280, 230)
+        assert label.data(1) == label.pos()
 
         window.update_page_view()
         assert _find_label_child(canvas.annotation_items[ann.id]).scenePos() == QPointF(280, 230)
@@ -242,6 +243,9 @@ class TestIssue112OtherShapesLabelConsistency:
             item_id="cloud-1",
         )
         assert canvas._get_shape_ref_pos(canvas.annotation_items["cloud-1"]) is None
+        cloud_item = canvas.annotation_items["cloud-1"]
+        canvas.update_item_properties("cloud-1", {"text": "無視されるラベル"})
+        assert _find_label_child(cloud_item) is None
 
 
 class _DummyPdfPage:
@@ -264,7 +268,7 @@ class _DummyPdfPage:
 
 
 class TestIssue112PolylinePdfRenderer:
-    @pytest.mark.parametrize("rotation", [0, 90])
+    @pytest.mark.parametrize("rotation", [0, 90, 180, 270])
     def test_polyline_pdf_renderer_places_label_at_endpoint_minus_15px(self, rotation):
         """PDF書き出し時にも終点 points[-1] 基準＋(-15px)オフセットで描画されること"""
         page = _DummyPdfPage(rotation=rotation)
@@ -288,11 +292,12 @@ class TestIssue112PolylinePdfRenderer:
 
         assert len(page.insert_text_calls) == 1
         call = page.insert_text_calls[0]
-        end_pt = ctx.to_pdf_pt(ann.points[-1])
-        expected_offset_pt = fitz.Point(20.0 * dpi_factor, -8.0 * dpi_factor) * ctx.rot_matrix
-        expected_ref_offset_pt = fitz.Point(0, -15 * dpi_factor) * ctx.rot_matrix
+        expected_canvas_label_pos = QPointF(
+            ann.points[-1].x() + ann.label_offset[0],
+            ann.points[-1].y() - 15.0 + ann.label_offset[1],
+        )
         dy_pt = fitz.Point(0, ctx.get_baseline_shift(ann.font_size)) * ctx.rot_matrix
-        expected_pos = end_pt + expected_ref_offset_pt + expected_offset_pt + dy_pt
+        expected_pos = ctx.to_pdf_pt(expected_canvas_label_pos) + dy_pt
 
         assert call["pos"].x == pytest.approx(expected_pos.x, abs=1e-4)
         assert call["pos"].y == pytest.approx(expected_pos.y, abs=1e-4)
