@@ -938,14 +938,14 @@ class PDFCanvas(QGraphicsView):
 
         if text:
             offset = QPointF(label_offset[0], label_offset[1]) if label_offset else QPointF(0, 0)
-            avg_x = sum(p.x() for p in points) / len(points)
-            avg_y = sum(p.y() for p in points) / len(points)
-            ref_pos = QPointF(avg_x, avg_y)
+            end_pt = points[-1]
+            ref_pos = QPointF(end_pt.x(), end_pt.y() - 15)
             txt_item = self._add_text_item(text, ref_pos.x() + offset.x(), ref_pos.y() + offset.y(), color, font_family, font_size)
             if txt_item:
                 txt_item.setParentItem(item)
                 txt_item.label_offset = offset
                 txt_item.setData(0, item_id)
+                txt_item.setData(1, txt_item.pos())
                 txt_item.setData(3, "label")
                 interactive = (self.tool_mode == ToolMode.SELECT)
                 is_editing = (self.editing_label_item_id == item_id)
@@ -1474,30 +1474,19 @@ class PDFCanvas(QGraphicsView):
                     fs = attrs.get("font_size", 12)
                     if fs <= 0:
                         fs = 12
-                    if isinstance(item, QGraphicsEllipseItem):
-                        r = item.rect()
-                        tx, ty = r.center().x(), r.top() - 15
-                    elif isinstance(item, QGraphicsPolygonItem):
-                        br = item.polygon().boundingRect()
-                        tx, ty = br.center().x(), br.center().y()
-                    elif isinstance(item, QGraphicsPathItem):
-                        path = item.path()
-                        n = path.elementCount()
-                        mid = path.elementAt(n // 2)
-                        tx, ty = mid.x, mid.y - 15
+                    raw_offset = attrs.get("label_offset", [0.0, 0.0]) or [0.0, 0.0]
+                    offset = QPointF(raw_offset[0], raw_offset[1]) if not isinstance(raw_offset, QPointF) else raw_offset
+                    ref_pos = self._get_shape_ref_pos(item)
+                    if ref_pos is not None:
+                        pos = ref_pos + offset
+                        tx, ty = pos.x(), pos.y()
                     else:
                         br = item.boundingRect()
-                        tx, ty = br.center().x(), br.top() - 15
+                        tx, ty = br.center().x() + offset.x(), br.top() - 15 + offset.y()
                     txt_new = self._add_text_item(attrs["text"], tx, ty, color_str, ff, fs)
                     if txt_new:
                         txt_new.setParentItem(item)
-                        raw_offset = attrs.get("label_offset", [0.0, 0.0]) or [0.0, 0.0]
-                        offset = QPointF(raw_offset[0], raw_offset[1]) if not isinstance(raw_offset, QPointF) else raw_offset
                         txt_new.label_offset = offset
-                        if offset.x() != 0 or offset.y() != 0:
-                            ref_pos = self._get_shape_ref_pos(item)
-                            if ref_pos is not None:
-                                txt_new.setPos(ref_pos + offset)
                         txt_new.setData(0, item_id)
                         txt_new.setData(1, txt_new.pos())
                         txt_new.setData(3, "label")
@@ -1739,8 +1728,11 @@ class PDFCanvas(QGraphicsView):
                     if isinstance(child, CustomTextItem) and child.data(3) == "label":
                         offset = getattr(child, "label_offset", QPointF(0, 0))
                         child.setPos(ref_pos + offset)
+                        child.setData(1, child.pos())
         elif isinstance(item, QGraphicsPolygonItem):
             item.setPolygon(QPolygonF(points))
+            if not points:
+                return
             avg_x = sum(p.x() for p in points) / len(points)
             avg_y = sum(p.y() for p in points) / len(points)
             ref_pos = QPointF(avg_x, avg_y)
@@ -1748,21 +1740,23 @@ class PDFCanvas(QGraphicsView):
                 if isinstance(child, CustomTextItem) and child.data(3) == "label":
                     offset = getattr(child, "label_offset", QPointF(0, 0))
                     child.setPos(ref_pos + offset)
+                    child.setData(1, child.pos())
         elif isinstance(item, CloudItem):
             item.set_points(points)
         elif isinstance(item, QGraphicsPathItem):
+            if item.data(4) == "arc" or not points:
+                return
             path = QPainterPath()
             path.moveTo(points[0])
             for pt in points[1:]:
                 path.lineTo(pt)
             item.setPath(path)
-            avg_x = sum(p.x() for p in points) / len(points)
-            avg_y = sum(p.y() for p in points) / len(points)
-            ref_pos = QPointF(avg_x, avg_y)
+            ref_pos = QPointF(points[-1].x(), points[-1].y() - 15)
             for child in item.childItems():
                 if isinstance(child, CustomTextItem) and child.data(3) == "label":
                     offset = getattr(child, "label_offset", QPointF(0, 0))
                     child.setPos(ref_pos + offset)
+                    child.setData(1, child.pos())
         elif isinstance(item, CustomTextItem):
             if len(points) >= 1:
                 item.setPos(points[0])
@@ -1979,7 +1973,9 @@ class PDFCanvas(QGraphicsView):
         return super().eventFilter(watched, event)
 
     def _get_shape_ref_pos(self, item):
-        if isinstance(item, QGraphicsLineItem):
+        if isinstance(item, CloudItem):
+            return None
+        elif isinstance(item, QGraphicsLineItem):
             line = item.line()
             return QPointF((line.x1() + line.x2()) / 2, (line.y1() + line.y2()) / 2)
         elif isinstance(item, QGraphicsPolygonItem):
@@ -1990,17 +1986,23 @@ class PDFCanvas(QGraphicsView):
             avg_y = sum(p.y() for p in poly) / len(poly)
             return QPointF(avg_x, avg_y)
         elif isinstance(item, QGraphicsPathItem):
+            if item.data(4) == "arc":
+                center = item.data(5)
+                radius_px = item.data(6)
+                drag_angle = item.data(7)
+                if center is None or radius_px is None or drag_angle is None:
+                    return None
+                mid_rad = math.radians(drag_angle)
+                return QPointF(
+                    center.x() + (radius_px + 10) * math.cos(mid_rad),
+                    center.y() + (radius_px + 10) * math.sin(mid_rad),
+                )
             path = item.path()
             n = path.elementCount()
             if n == 0:
                 return None
-            pts = []
-            for i in range(n):
-                elem = path.elementAt(i)
-                pts.append(QPointF(elem.x, elem.y))
-            avg_x = sum(p.x() for p in pts) / len(pts)
-            avg_y = sum(p.y() for p in pts) / len(pts)
-            return QPointF(avg_x, avg_y)
+            end_elem = path.elementAt(n - 1)
+            return QPointF(end_elem.x, end_elem.y - 15)
         elif isinstance(item, QGraphicsEllipseItem):
             r = item.rect()
             cx = r.center().x()

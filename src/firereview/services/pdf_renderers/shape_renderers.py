@@ -62,14 +62,13 @@ class PolylinePdfRenderer(BasePdfRenderer):
         if ann.text and ann.text.strip() and pts:
             offset = getattr(ann, "label_offset", None) or [0.0, 0.0]
             offset_pt = fitz.Point(offset[0] * ctx.dpi_factor, offset[1] * ctx.dpi_factor) * ctx.rot_matrix
-            avg_x = sum(pt.x for pt in pts) / len(pts)
-            avg_y = sum(pt.y for pt in pts) / len(pts)
-            mid = fitz.Point(avg_x, avg_y) + offset_pt
+            ref_offset_pt = fitz.Point(0, -15 * ctx.dpi_factor) * ctx.rot_matrix
+            ref_pos = pts[-1] + ref_offset_pt + offset_pt
             fontsize = ann.font_size * ctx.dpi_factor
             dy = ctx.get_baseline_shift(ann.font_size)
             dy_pt = fitz.Point(0, dy) * ctx.rot_matrix
             ctx.page.insert_text(
-                mid + dy_pt,
+                ref_pos + dy_pt,
                 ann.text,
                 color=ctx.color,
                 fontsize=fontsize,
