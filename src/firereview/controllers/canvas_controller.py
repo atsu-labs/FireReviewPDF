@@ -594,7 +594,19 @@ class CanvasController:
 
     def on_node_edit_toggled(self, item_id: str, active: bool):
         if active:
+            has_editable_nodes = (
+                self.canvas._find_editable_node_target(item_id)[0] is not None
+                if hasattr(self.canvas, "_find_editable_node_target")
+                else True
+            )
+            if has_editable_nodes and getattr(self.canvas, "tool_mode", None) != ToolMode.SELECT:
+                self.set_tool_fn(ToolMode.SELECT)
             self.canvas.start_node_editing(item_id)
+            if (
+                getattr(self.canvas, "editing_node_item_id", None) != item_id
+                and hasattr(self.prop_panel, "set_node_edit_active")
+            ):
+                self.prop_panel.set_node_edit_active(False)
         else:
             self.canvas.end_node_editing()
 
@@ -606,7 +618,8 @@ class CanvasController:
             self.prop_panel.set_node_edit_active(True)
 
     def on_canvas_node_edit_ended(self, item_id: str):
-        self.prop_panel.set_node_edit_active(False)
+        if hasattr(self.prop_panel, "set_node_edit_active"):
+            self.prop_panel.set_node_edit_active(False)
 
     def on_label_edit_toggled(self, item_id: str, active: bool):
         if active:
