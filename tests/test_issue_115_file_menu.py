@@ -4,8 +4,8 @@ from unittest.mock import MagicMock
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFontMetrics, QKeyEvent, QKeySequence
-from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QAction, QFontMetrics, QKeyEvent, QKeySequence
+from PySide6.QtWidgets import QApplication, QMenu
 
 from firereview.main_window import MainWindow
 from firereview.ui.components.main_menubar import MainMenuBar
@@ -165,3 +165,92 @@ class TestIssue115FileMenuAndToolbar:
                 assert menu.sizeHint().width() >= menu.minimumWidth()
         finally:
             win.close()
+
+    def test_main_window_file_menu_actions_connected_to_handlers(self, qapp):
+        """メニューバーのファイルメニュー各項目が MainWindow の対応ハンドラへ接続されていること"""
+        win = MainWindow()
+        try:
+            load_mock = MagicMock()
+            open_mock = MagicMock()
+            save_mock = MagicMock()
+            save_as_mock = MagicMock()
+            swap_mock = MagicMock()
+            export_mock = MagicMock()
+
+            win.load_project = load_mock
+            win.open_pdf = open_mock
+            win.save_project = save_mock
+            win.save_project_as = save_as_mock
+            win.swap_pdf = swap_mock
+            win.export_pdf = export_mock
+
+            actions = {
+                act.text(): act for act in win.menubar.file_menu.actions() if not act.isSeparator()
+            }
+            actions["プロジェクトを開く"].trigger()
+            actions["PDF図面を開く"].trigger()
+            actions["プロジェクトを保存"].trigger()
+            actions["名前を付けて保存..."].trigger()
+            actions["背景PDFを差し替え"].trigger()
+            actions["PDFを書き出し"].trigger()
+
+            assert load_mock.call_count == 1
+            assert open_mock.call_count == 1
+            assert save_mock.call_count == 1
+            assert save_as_mock.call_count == 1
+            assert swap_mock.call_count == 1
+            assert export_mock.call_count == 1
+        finally:
+            win.close()
+
+    def test_adjust_menu_min_width_ignores_hidden_actions_and_strips_mnemonics(self, qapp):
+        """_adjust_menu_min_width が非表示アクション除外と & ニーモニック除去を行うこと"""
+        menu = QMenu()
+        open_act = QAction("開く", menu)
+        open_act.setShortcut("Ctrl+O")
+        menu.addAction(open_act)
+        MainMenuBar._adjust_menu_min_width(menu)
+        base_width = menu.minimumWidth()
+
+        hidden_long_act = QAction("非常に長い非表示メニュー項目テキスト" * 3, menu)
+        hidden_long_act.setVisible(False)
+        menu.addAction(hidden_long_act)
+        MainMenuBar._adjust_menu_min_width(menu)
+        assert menu.minimumWidth() == base_width
+
+        hidden_long_act.setVisible(True)
+        MainMenuBar._adjust_menu_min_width(menu)
+        assert menu.minimumWidth() > base_width
+
+        # floor 幅 (220px) を超える文字列で単独 & ニーモニックが幅に含まれないことを確認
+        menu_mnemonic = QMenu()
+        act_mnemonic = QAction("&プロジェクト設定と&図面レイアウト詳細確認メニュー(&O)", menu_mnemonic)
+        act_mnemonic.setShortcut("Ctrl+O")
+        menu_mnemonic.addAction(act_mnemonic)
+        MainMenuBar._adjust_menu_min_width(menu_mnemonic)
+
+        menu_plain = QMenu()
+        act_plain = QAction("プロジェクト設定と図面レイアウト詳細確認メニュー(O)", menu_plain)
+        act_plain.setShortcut("Ctrl+O")
+        menu_plain.addAction(act_plain)
+        MainMenuBar._adjust_menu_min_width(menu_plain)
+
+        assert menu_mnemonic.minimumWidth() > 220
+        assert menu_mnemonic.minimumWidth() == menu_plain.minimumWidth()
+
+        # エスケープされた && は実文字 & として幅計測されること (floor 幅 160px 超)
+        menu_escaped = QMenu()
+        act_escaped = QAction("プロジェクト保存 && 図面レイアウト確認および出力", menu_escaped)
+        menu_escaped.addAction(act_escaped)
+        MainMenuBar._adjust_menu_min_width(menu_escaped)
+
+        fm_escaped = QFontMetrics(menu_escaped.font())
+        single_amp_w = fm_escaped.horizontalAdvance("プロジェクト保存 & 図面レイアウト確認および出力")
+        double_amp_w = fm_escaped.horizontalAdvance("プロジェクト保存 && 図面レイアウト確認および出力")
+        no_amp_w = fm_escaped.horizontalAdvance("プロジェクト保存  図面レイアウト確認および出力")
+
+        # アイコンなし・ショートカットなしのため padding(56) + gap(16) = 72
+        assert menu_escaped.minimumWidth() > 160
+        assert menu_escaped.minimumWidth() == single_amp_w + 72
+        assert no_amp_w + 72 < menu_escaped.minimumWidth() < double_amp_w + 72
+

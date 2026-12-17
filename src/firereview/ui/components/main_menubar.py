@@ -1,3 +1,5 @@
+import re
+
 from PySide6.QtWidgets import QMenuBar, QMenu
 from PySide6.QtGui import QAction, QFontMetrics, QKeySequence
 from PySide6.QtCore import Signal
@@ -163,9 +165,10 @@ class MainMenuBar(QMenuBar):
         max_shortcut_width = 0
         has_icon = False
         for act in menu.actions():
-            if act.isSeparator():
+            if act.isSeparator() or not act.isVisible():
                 continue
-            max_text_width = max(max_text_width, fm.horizontalAdvance(act.text()))
+            display_text = re.sub(r"&(.)", r"\1", act.text())
+            max_text_width = max(max_text_width, fm.horizontalAdvance(display_text))
             sc_text = act.shortcut().toString(QKeySequence.NativeText)
             if sc_text:
                 max_shortcut_width = max(max_shortcut_width, fm.horizontalAdvance(sc_text))
