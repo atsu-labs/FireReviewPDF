@@ -264,6 +264,7 @@ class MainWindow(QMainWindow):
 
         self.toolbar.tool_changed.connect(self.set_tool)
         self.toolbar.zoom_changed.connect(self._on_zoom_combo_changed_from_toolbar)
+        self.toolbar.load_project_requested.connect(self.load_project)
         self.toolbar.open_pdf_requested.connect(self.open_pdf)
         self.toolbar.save_project_requested.connect(self.save_project)
         self.toolbar.export_pdf_requested.connect(self.export_pdf)
@@ -795,7 +796,11 @@ class MainWindow(QMainWindow):
             self.paste()
             event.accept()
             return
-        if event.key() == Qt.Key_O and event.modifiers() & Qt.ControlModifier:
+        if event.key() == Qt.Key_O and event.modifiers() == Qt.ControlModifier:
+            self.load_project()
+            event.accept()
+            return
+        if event.key() == Qt.Key_O and event.modifiers() == (Qt.ControlModifier | Qt.ShiftModifier):
             self.open_pdf()
             event.accept()
             return
@@ -1213,7 +1218,7 @@ class MainWindow(QMainWindow):
             return
 
         file_path, _ = QFileDialog.getOpenFileName(
-            self, "プロジェクトを読み込み", "", PROJECT_FILE_FILTER
+            self, "プロジェクトを開く", "", PROJECT_FILE_FILTER
         )
         if not file_path:
             return

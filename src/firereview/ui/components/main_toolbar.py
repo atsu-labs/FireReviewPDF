@@ -6,6 +6,7 @@ from ..canvas import ToolMode
 class MainToolBar(QFrame):
     tool_changed = Signal(int)  # Emits selected ToolMode
     zoom_changed = Signal(str)  # Emits current text of zoom combo
+    load_project_requested = Signal()
     open_pdf_requested = Signal()
     save_project_requested = Signal()
     export_pdf_requested = Signal()
@@ -23,7 +24,8 @@ class MainToolBar(QFrame):
 
         # クイックファイル操作
         quick_actions = [
-            ('fa5s.folder-open', "PDF図面を開く (Ctrl+O)", self.open_pdf_requested),
+            ('fa5s.folder-open', "プロジェクトを開く (Ctrl+O)", self.load_project_requested),
+            ('fa5s.file-pdf', "PDF図面を開く (Ctrl+Shift+O)", self.open_pdf_requested),
             ('fa5s.save', "プロジェクトを保存 (Ctrl+S)", self.save_project_requested),
             ('fa5s.file-export', "PDFを書き出し (Ctrl+E)", self.export_pdf_requested),
         ]

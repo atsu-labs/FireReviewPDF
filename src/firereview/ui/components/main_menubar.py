@@ -1,5 +1,7 @@
-from PySide6.QtWidgets import QMenuBar
-from PySide6.QtGui import QAction
+import re
+
+from PySide6.QtWidgets import QMenuBar, QMenu
+from PySide6.QtGui import QAction, QFontMetrics, QKeySequence
 from PySide6.QtCore import Signal
 import qtawesome as qta
 
@@ -37,40 +39,40 @@ class MainMenuBar(QMenuBar):
         self._setup_menus()
 
     def _setup_menus(self):
-        file_menu = self.addMenu("ファイル")
+        self.file_menu = self.addMenu("ファイル")
 
-        open_action = QAction("PDF図面を開く", self)
-        open_action.setShortcut("Ctrl+O")
-        open_action.triggered.connect(self.open_pdf_requested.emit)
-        file_menu.addAction(open_action)
-
-        swap_action = QAction("背景PDFを差し替え", self)
-        swap_action.triggered.connect(self.swap_pdf_requested.emit)
-        file_menu.addAction(swap_action)
-
-        file_menu.addSeparator()
+        load_action = QAction("プロジェクトを開く", self)
+        load_action.setShortcut("Ctrl+O")
+        load_action.triggered.connect(self.load_project_requested.emit)
+        self.file_menu.addAction(load_action)
 
         save_action = QAction("プロジェクトを保存", self)
         save_action.setShortcut("Ctrl+S")
         save_action.triggered.connect(self.save_project_requested.emit)
-        file_menu.addAction(save_action)
+        self.file_menu.addAction(save_action)
 
         save_as_action = QAction("名前を付けて保存...", self)
         save_as_action.setShortcut("Ctrl+Shift+S")
         save_as_action.triggered.connect(self.save_project_as_requested.emit)
-        file_menu.addAction(save_as_action)
+        self.file_menu.addAction(save_as_action)
 
-        load_action = QAction("プロジェクトを読み込み", self)
-        load_action.setShortcut("Ctrl+L")
-        load_action.triggered.connect(self.load_project_requested.emit)
-        file_menu.addAction(load_action)
+        self.file_menu.addSeparator()
 
-        file_menu.addSeparator()
+        open_action = QAction("PDF図面を開く", self)
+        open_action.setShortcut("Ctrl+Shift+O")
+        open_action.triggered.connect(self.open_pdf_requested.emit)
+        self.file_menu.addAction(open_action)
+
+        swap_action = QAction("背景PDFを差し替え", self)
+        swap_action.triggered.connect(self.swap_pdf_requested.emit)
+        self.file_menu.addAction(swap_action)
+
+        self.file_menu.addSeparator()
 
         export_action = QAction("PDFを書き出し", self)
         export_action.setShortcut("Ctrl+E")
         export_action.triggered.connect(self.export_pdf_requested.emit)
-        file_menu.addAction(export_action)
+        self.file_menu.addAction(export_action)
 
         # 編集メニュー
         self.edit_menu = self.addMenu("編集")
@@ -108,48 +110,76 @@ class MainMenuBar(QMenuBar):
         self.edit_menu.addAction(self.paste_action)
 
         # 表示メニュー
-        view_menu = self.addMenu("表示")
+        self.view_menu = self.addMenu("表示")
 
         zoom_in_action = QAction("拡大", self)
         zoom_in_action.setShortcut("Ctrl++")
         zoom_in_action.triggered.connect(self.zoom_in_requested.emit)
-        view_menu.addAction(zoom_in_action)
+        self.view_menu.addAction(zoom_in_action)
 
         zoom_out_action = QAction("縮小", self)
         zoom_out_action.setShortcut("Ctrl+-")
         zoom_out_action.triggered.connect(self.zoom_out_requested.emit)
-        view_menu.addAction(zoom_out_action)
+        self.view_menu.addAction(zoom_out_action)
 
-        view_menu.addSeparator()
+        self.view_menu.addSeparator()
 
         fit_page_action = QAction("ページ全体を表示", self)
         fit_page_action.setShortcut("Ctrl+0")
         fit_page_action.triggered.connect(self.fit_to_page_requested.emit)
-        view_menu.addAction(fit_page_action)
+        self.view_menu.addAction(fit_page_action)
 
         actual_size_action = QAction("100% 実寸大表示", self)
         actual_size_action.setShortcut("Ctrl+1")
         actual_size_action.triggered.connect(self.actual_size_requested.emit)
-        view_menu.addAction(actual_size_action)
+        self.view_menu.addAction(actual_size_action)
 
-        view_menu.addSeparator()
+        self.view_menu.addSeparator()
 
         prev_page_action = QAction("前のページ", self)
         prev_page_action.setShortcut("PageUp")
         prev_page_action.triggered.connect(self.prev_page_requested.emit)
-        view_menu.addAction(prev_page_action)
+        self.view_menu.addAction(prev_page_action)
 
         next_page_action = QAction("次のページ", self)
         next_page_action.setShortcut("PageDown")
         next_page_action.triggered.connect(self.next_page_requested.emit)
-        view_menu.addAction(next_page_action)
+        self.view_menu.addAction(next_page_action)
 
         # 設定メニュー
-        settings_menu = self.addMenu("設定")
+        self.settings_menu = self.addMenu("設定")
         pref_action = QAction(qta.icon('fa5s.cog', color='white'), "環境設定...", self)
         pref_action.setShortcut("Ctrl+,")
         pref_action.triggered.connect(self.preferences_requested.emit)
-        settings_menu.addAction(pref_action)
+        self.settings_menu.addAction(pref_action)
+
+        for menu in (self.file_menu, self.edit_menu, self.view_menu, self.settings_menu):
+            self._adjust_menu_min_width(menu)
+            menu.aboutToShow.connect(lambda m=menu: self._adjust_menu_min_width(m))
+
+    @staticmethod
+    def _adjust_menu_min_width(menu: QMenu):
+        """メニュー項目テキストとショートカット列が重ならないよう最小幅を算出・設定する"""
+        fm = QFontMetrics(menu.font())
+        max_text_width = 0
+        max_shortcut_width = 0
+        has_icon = False
+        for act in menu.actions():
+            if act.isSeparator() or not act.isVisible():
+                continue
+            display_text = re.sub(r"&(.)", r"\1", act.text())
+            max_text_width = max(max_text_width, fm.horizontalAdvance(display_text))
+            sc_text = act.shortcut().toString(QKeySequence.NativeText)
+            if sc_text:
+                max_shortcut_width = max(max_shortcut_width, fm.horizontalAdvance(sc_text))
+            if not act.icon().isNull():
+                has_icon = True
+
+        horizontal_padding = 56 + (24 if has_icon else 0)
+        column_gap = 48 if max_shortcut_width > 0 else 16
+        required_width = max_text_width + max_shortcut_width + horizontal_padding + column_gap
+        floor_width = 220 if max_shortcut_width > 0 else 160
+        menu.setMinimumWidth(max(required_width, floor_width))
 
     def set_undo_enabled(self, enabled: bool):
         self.undo_action.setEnabled(enabled)

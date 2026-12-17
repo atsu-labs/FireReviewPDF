@@ -269,6 +269,38 @@ QCheckBox::indicator:disabled {{
     border: 2px solid #444455;
     background-color: #1a1a26;
 }}
+
+/* Menu */
+QMenu {{
+    background-color: #1e1e2d;
+    color: #ffffff;
+    border: 1px solid #333344;
+    padding: 4px 0px;
+}}
+
+QMenu::item {{
+    padding: 6px 28px 6px 24px;
+    background-color: transparent;
+}}
+
+QMenu::item:selected {{
+    background-color: #7c4dff;
+    color: #ffffff;
+}}
+
+QMenu::item:disabled {{
+    color: #666677;
+}}
+
+QMenu::icon {{
+    padding-left: 8px;
+}}
+
+QMenu::separator {{
+    height: 1px;
+    background-color: #333344;
+    margin: 4px 8px;
+}}
 """
 
 
