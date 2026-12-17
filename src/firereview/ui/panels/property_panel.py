@@ -12,6 +12,9 @@ class PropertyPanel(QWidget):
     delete_multiple_requested = Signal(list) # list of ids
     calculate_requested = Signal(str) # id — triggers distance/area calculation
     node_edit_toggled = Signal(str, bool) # id, active
+    label_edit_toggled = Signal(str, bool) # id, active
+
+    LABEL_EDITABLE_TYPES = ("line", "polyline", "polygon", "circle", "arc")
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -216,6 +219,21 @@ class PropertyPanel(QWidget):
         line_layout.addWidget(self.line_width_spin)
         self.main_layout.addWidget(self.line_container)
 
+        # --- Node Edit Section (For line, polyline, polygon, cloud, leader text) ---
+        self.node_edit_container = QWidget()
+        node_edit_layout = QVBoxLayout(self.node_edit_container)
+        node_edit_layout.setContentsMargins(0, 0, 0, 0)
+        node_edit_layout.addWidget(self._create_section_label("ノード編集"))
+        self.node_edit_btn = QPushButton("📐 頂点を編集")
+        self.node_edit_btn.setCheckable(True)
+        self.node_edit_btn.setStyleSheet(
+            "QPushButton { background-color: #2a2a3d; color: white; border: 1px solid #7c4dff; border-radius: 4px; padding: 5px; }"
+            "QPushButton:checked { background-color: #7c4dff; border: 1px solid #9c70ff; font-weight: bold; }"
+        )
+        self.node_edit_btn.toggled.connect(self._on_node_edit_toggled)
+        node_edit_layout.addWidget(self.node_edit_btn)
+        self.main_layout.addWidget(self.node_edit_container)
+
         # --- Arc Settings Section (For Arc) ---
         self.arc_container = QWidget()
         arc_layout = QVBoxLayout(self.arc_container)
@@ -255,21 +273,6 @@ class PropertyPanel(QWidget):
         self.calc_btn.clicked.connect(self._on_calc_clicked)
         calc_layout.addWidget(self.calc_btn)
         self.main_layout.addWidget(self.calc_container)
-        
-        # --- Node Edit Section (For line, polyline, polygon) ---
-        self.node_edit_container = QWidget()
-        node_edit_layout = QVBoxLayout(self.node_edit_container)
-        node_edit_layout.setContentsMargins(0, 0, 0, 0)
-        node_edit_layout.addWidget(self._create_section_label("ノード編集"))
-        self.node_edit_btn = QPushButton("📐 頂点を編集")
-        self.node_edit_btn.setCheckable(True)
-        self.node_edit_btn.setStyleSheet(
-            "QPushButton { background-color: #2a2a3d; color: white; border: 1px solid #7c4dff; border-radius: 4px; padding: 5px; }"
-            "QPushButton:checked { background-color: #7c4dff; border: 1px solid #9c70ff; font-weight: bold; }"
-        )
-        self.node_edit_btn.toggled.connect(self._on_node_edit_toggled)
-        node_edit_layout.addWidget(self.node_edit_btn)
-        self.main_layout.addWidget(self.node_edit_container)
 
         # --- Typography Section (For Text/Labels) ---
         self.text_container = QWidget()
@@ -295,6 +298,17 @@ class PropertyPanel(QWidget):
         self.text_edit.setFixedHeight(60)
         self.text_edit.textChanged.connect(self._on_text_changed)
         text_layout.addWidget(self.text_edit)
+
+        self.label_edit_btn = QPushButton("🏷️ ラベル位置を編集")
+        self.label_edit_btn.setCheckable(True)
+        self.label_edit_btn.setStyleSheet(
+            "QPushButton { background-color: #2a2a3d; color: white; border: 1px solid #7c4dff; border-radius: 4px; padding: 5px; }"
+            "QPushButton:checked { background-color: #7c4dff; border: 1px solid #9c70ff; font-weight: bold; }"
+        )
+        self.label_edit_btn.setToolTip("ラベルをドラッグして表示位置を調整します")
+        self.label_edit_btn.toggled.connect(self._on_label_edit_toggled)
+        text_layout.addWidget(self.label_edit_btn)
+
         self.main_layout.addWidget(self.text_container)
 
         # --- Border & Leader Section (For Text) ---
@@ -444,6 +458,7 @@ class PropertyPanel(QWidget):
         has_line_markers = item_type == "polyline"
         has_circle_marker = item_type in ["circle", "arc"]
         is_node_editable = item_type in ["line", "polyline", "polygon", "cloud"] or (item_type == "text" and has_leader)
+        can_edit_label = self._can_edit_label(item_type, text)
 
         
         self.line_container.setVisible(is_shape)
@@ -452,16 +467,22 @@ class PropertyPanel(QWidget):
         self.arc_container.setVisible(is_arc)
         self.calc_container.setVisible(can_calc)
         self.text_container.setVisible((is_text or has_label) and not is_marker)
+        self.label_edit_btn.setVisible(can_edit_label)
         self.node_edit_container.setVisible(is_node_editable and not is_marker)
         self.border_leader_container.setVisible(is_text)
         self.marker_anno_container.setVisible(is_marker)
         self.appearance_container.setVisible(not is_marker)
  
-        # Reset node edit button state for the new item
+        # Reset node / label edit button state for the new item
         self.node_edit_btn.blockSignals(True)
         self.node_edit_btn.setChecked(False)
         self.node_edit_btn.setText("📐 頂点を編集")
         self.node_edit_btn.blockSignals(False)
+
+        self.label_edit_btn.blockSignals(True)
+        self.label_edit_btn.setChecked(False)
+        self.label_edit_btn.setText("🏷️ ラベル位置を編集")
+        self.label_edit_btn.blockSignals(False)
  
         self.line_marker_container.setVisible(has_line_markers)
         self.circle_marker_container.setVisible(has_circle_marker)
@@ -573,6 +594,11 @@ class PropertyPanel(QWidget):
         self.node_edit_btn.setChecked(False)
         self.node_edit_btn.setText("📐 頂点を編集")
         self.node_edit_btn.blockSignals(False)
+        self.label_edit_btn.setVisible(False)
+        self.label_edit_btn.blockSignals(True)
+        self.label_edit_btn.setChecked(False)
+        self.label_edit_btn.setText("🏷️ ラベル位置を編集")
+        self.label_edit_btn.blockSignals(False)
         self.delete_btn.setText(f"選択した {count} 件を削除")
         self.delete_btn.setVisible(True)
         self.setEnabled(True)
@@ -598,6 +624,7 @@ class PropertyPanel(QWidget):
         self.calc_container.setVisible(False)
         self.node_edit_container.setVisible(False)
         self.text_container.setVisible(False)
+        self.label_edit_btn.setVisible(False)
         self.border_leader_container.setVisible(False)
         self.marker_anno_container.setVisible(False)
         self.delete_btn.setVisible(False)
@@ -605,12 +632,27 @@ class PropertyPanel(QWidget):
         self.node_edit_btn.setChecked(False)
         self.node_edit_btn.setText("📐 頂点を編集")
         self.node_edit_btn.blockSignals(False)
+        self.label_edit_btn.blockSignals(True)
+        self.label_edit_btn.setChecked(False)
+        self.label_edit_btn.setText("🏷️ ラベル位置を編集")
+        self.label_edit_btn.blockSignals(False)
         self.setEnabled(False)
         self._block_signals = False
 
+    def _can_edit_label(self, item_type, text) -> bool:
+        return item_type in self.LABEL_EDITABLE_TYPES and bool((text or "").strip())
+
+    def update_label_edit_visibility(self, text: str):
+        can_edit = self._can_edit_label(self.current_item_type, text)
+        self.label_edit_btn.setVisible(can_edit)
+        if not can_edit and self.label_edit_btn.isChecked():
+            self.set_label_edit_active(False)
+
     def _on_text_changed(self):
         if not self._block_signals and self.current_item_id:
-            self.attribute_changed.emit(self.current_item_id, {"text": self.text_edit.toPlainText()})
+            new_text = self.text_edit.toPlainText()
+            self.update_label_edit_visibility(new_text)
+            self.attribute_changed.emit(self.current_item_id, {"text": new_text})
 
     def _on_font_family_changed(self, font):
         if not self._block_signals and self.current_item_id:
@@ -771,6 +813,26 @@ class PropertyPanel(QWidget):
                 self.node_edit_btn.setText("✅ 編集完了")
             else:
                 self.node_edit_btn.setText("📐 頂点を編集")
+            self._block_signals = False
+
+    def _on_label_edit_toggled(self, checked):
+        if not self._block_signals and self.current_item_id:
+            if checked:
+                self.label_edit_btn.setText("✅ 編集完了")
+            else:
+                self.label_edit_btn.setText("🏷️ ラベル位置を編集")
+            self.label_edit_toggled.emit(self.current_item_id, checked)
+
+    def set_label_edit_active(self, active):
+        if self.current_item_id or not active:
+            self._block_signals = True
+            self.label_edit_btn.blockSignals(True)
+            self.label_edit_btn.setChecked(active)
+            if active:
+                self.label_edit_btn.setText("✅ 編集完了")
+            else:
+                self.label_edit_btn.setText("🏷️ ラベル位置を編集")
+            self.label_edit_btn.blockSignals(False)
             self._block_signals = False
 
     def _on_border_leader_ui_changed(self, *args):

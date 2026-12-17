@@ -349,11 +349,14 @@ class MainWindow(QMainWindow):
         self.prop_panel.delete_multiple_requested.connect(self.on_delete_multiple_items)
         self.prop_panel.calculate_requested.connect(self.on_calculate_requested)
         
-        # Node editing connections
+        # Node / Label editing connections
         self.prop_panel.node_edit_toggled.connect(self.on_node_edit_toggled)
+        self.prop_panel.label_edit_toggled.connect(self.on_label_edit_toggled)
         self.canvas.item_points_updated.connect(self.on_canvas_item_points_updated)
         self.canvas.node_edit_started.connect(self.on_canvas_node_edit_started)
         self.canvas.node_edit_ended.connect(self.on_canvas_node_edit_ended)
+        self.canvas.label_edit_started.connect(self.on_canvas_label_edit_started)
+        self.canvas.label_edit_ended.connect(self.on_canvas_label_edit_ended)
         
         content_area.addWidget(self.prop_panel)
 
@@ -1027,6 +1030,18 @@ class MainWindow(QMainWindow):
 
     def on_canvas_node_edit_ended(self, item_id):
         self.canvas_controller.on_canvas_node_edit_ended(item_id)
+        self._update_edit_actions_state()
+
+    def on_label_edit_toggled(self, item_id, active):
+        self.canvas_controller.on_label_edit_toggled(item_id, active)
+        self._update_edit_actions_state()
+
+    def on_canvas_label_edit_started(self, item_id):
+        self.canvas_controller.on_canvas_label_edit_started(item_id)
+        self._update_edit_actions_state()
+
+    def on_canvas_label_edit_ended(self, item_id):
+        self.canvas_controller.on_canvas_label_edit_ended(item_id)
         self._update_edit_actions_state()
 
     def on_canvas_item_points_updated(self, item_id, points):
