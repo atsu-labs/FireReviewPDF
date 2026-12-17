@@ -53,24 +53,29 @@ class TestMainMenuBarSettings:
 class TestMainToolBarQuickActions:
     def test_quick_action_buttons_exist_and_emit_signals(self, qapp):
         toolbar = MainToolBar()
-        assert len(toolbar.quick_action_btns) == 3
+        assert len(toolbar.quick_action_btns) == 4
 
+        load_emitted = []
         open_emitted = []
         save_emitted = []
         export_emitted = []
 
+        toolbar.load_project_requested.connect(lambda: load_emitted.append(True))
         toolbar.open_pdf_requested.connect(lambda: open_emitted.append(True))
         toolbar.save_project_requested.connect(lambda: save_emitted.append(True))
         toolbar.export_pdf_requested.connect(lambda: export_emitted.append(True))
 
-        # 0: Open, 1: Save, 2: Export
+        # 0: Load Project, 1: Open PDF, 2: Save Project, 3: Export PDF
         toolbar.quick_action_btns[0].click()
-        assert len(open_emitted) == 1
+        assert len(load_emitted) == 1
 
         toolbar.quick_action_btns[1].click()
-        assert len(save_emitted) == 1
+        assert len(open_emitted) == 1
 
         toolbar.quick_action_btns[2].click()
+        assert len(save_emitted) == 1
+
+        toolbar.quick_action_btns[3].click()
         assert len(export_emitted) == 1
 
 
@@ -99,13 +104,18 @@ class TestMainWindowLayoutAndConnections:
         assert open_pref_mock.called is True
 
         # ツールバーのクイックアクションが MainWindow の対応スロットに接続されていること
+        load_proj_mock = MagicMock()
         open_pdf_mock = MagicMock()
         save_proj_mock = MagicMock()
         export_pdf_mock = MagicMock()
 
+        win.load_project = load_proj_mock
         win.open_pdf = open_pdf_mock
         win.save_project = save_proj_mock
         win.export_pdf = export_pdf_mock
+
+        win.toolbar.load_project_requested.emit()
+        assert load_proj_mock.called is True
 
         win.toolbar.open_pdf_requested.emit()
         assert open_pdf_mock.called is True
