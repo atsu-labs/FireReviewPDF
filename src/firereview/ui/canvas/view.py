@@ -44,6 +44,8 @@ class PDFCanvas(QGraphicsView):
     item_points_updated = Signal(str, list)  # id, list of QPointF
     node_edit_started = Signal(str)          # id
     node_edit_ended = Signal(str)            # id
+    label_edit_started = Signal(str)         # id
+    label_edit_ended = Signal(str)           # id
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -1823,27 +1825,40 @@ class PDFCanvas(QGraphicsView):
         self.node_edit_ended.emit(ended_id)
         self.viewport().update()
 
+    def _find_label_item(self, item_id):
+        """指定IDに紐づく編集可能な非空ラベル CustomTextItem を返す（なければ None）"""
+        for item in self.scene.items():
+            if (
+                item.data(0) == item_id
+                and isinstance(item, CustomTextItem)
+                and item.data(3) == "label"
+            ):
+                if isinstance(item.parentItem(), CloudItem):
+                    return None
+                if item.toPlainText().strip():
+                    return item
+                return None
+        return None
+
     def start_label_editing(self, item_id):
+        target_label = self._find_label_item(item_id)
+        if target_label is None:
+            return
+
         self.end_label_editing()
         self.end_node_editing()
+
         self.editing_label_item_id = item_id
-        
         self.scene.clearSelection()
         self._set_items_interactive(False)
-        
-        target_label = None
-        for item in self.scene.items():
-            if item.data(0) == item_id:
-                if isinstance(item, CustomTextItem) and item.data(3) == "label":
-                    target_label = item
-                    break
-        
-        if target_label:
-            target_label.setFlag(QGraphicsItem.ItemIsSelectable, True)
-            target_label.setFlag(QGraphicsItem.ItemIsMovable, True)
-            target_label.setSelected(True)
-            target_label.set_border(True, "#7c4dff", 2)
-            
+
+        target_label.setFlag(QGraphicsItem.ItemIsSelectable, True)
+        target_label.setFlag(QGraphicsItem.ItemIsMovable, True)
+        target_label.setSelected(True)
+        target_label.setData(1, target_label.pos())
+        target_label.set_border(True, "#7c4dff", 2)
+
+        self.label_edit_started.emit(item_id)
         self.viewport().update()
 
     def end_label_editing(self):
@@ -1866,6 +1881,12 @@ class PDFCanvas(QGraphicsView):
             if target_item:
                 target_item.setSelected(True)
                 target_item.setData(1, target_item.pos())
+        elif self.tool_mode == ToolMode.SELECT and not self.scene.selectedItems():
+            target_item = self.annotation_items.get(ended_id)
+            if target_item and (target_item.flags() & QGraphicsItem.ItemIsSelectable):
+                target_item.setSelected(True)
+                target_item.setData(1, target_item.pos())
+        self.label_edit_ended.emit(ended_id)
         self.viewport().update()
 
     def _get_item_points(self, item):
@@ -1993,8 +2014,7 @@ class PDFCanvas(QGraphicsView):
         edit_action.triggered.connect(lambda: self.start_node_editing(item_id))
         menu.addAction(edit_action)
         
-        target_item = self.annotation_items.get(item_id)
-        if not isinstance(target_item, CloudItem):
+        if self._find_label_item(item_id) is not None:
             label_action = QAction("🏷️ ラベル位置を調整", self)
             label_action.triggered.connect(lambda: self.start_label_editing(item_id))
             menu.addAction(label_action)

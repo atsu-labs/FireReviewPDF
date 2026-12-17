@@ -299,6 +299,8 @@ class CanvasController:
             else:
                 self.prop_panel.text_edit.setText(new_text)
             self.prop_panel._block_signals = False
+            if hasattr(self.prop_panel, "update_label_edit_visibility"):
+                self.prop_panel.update_label_edit_visibility(new_text)
 
     def _refresh_prop_panel_if_selected(self, ann: BaseAnnotation):
         """対象注釈がプロパティパネルで選択中の場合、パネル表示を最新状態に更新する"""
@@ -321,6 +323,10 @@ class CanvasController:
                 self.prop_panel, "set_node_edit_active"
             ):
                 self.prop_panel.set_node_edit_active(True)
+            if getattr(self.canvas, "editing_label_item_id", None) == ann.id and hasattr(
+                self.prop_panel, "set_label_edit_active"
+            ):
+                self.prop_panel.set_label_edit_active(True)
 
     def on_item_selected(self, item_id: str):
         ann = self._find_annotation(item_id)
@@ -344,6 +350,10 @@ class CanvasController:
                 self.prop_panel, "set_node_edit_active"
             ):
                 self.prop_panel.set_node_edit_active(True)
+            if getattr(self.canvas, "editing_label_item_id", None) == ann.id and hasattr(
+                self.prop_panel, "set_label_edit_active"
+            ):
+                self.prop_panel.set_label_edit_active(True)
 
     def on_selection_cleared(self):
         self.prop_panel.clear_panel()
@@ -481,6 +491,13 @@ class CanvasController:
             canvas_attrs["fill_color"] = ann.fill_color
         if "text" in canvas_attrs:
             canvas_attrs["label_offset"] = getattr(ann, "label_offset", [0.0, 0.0])
+            if (
+                ann.type != "text"
+                and not (ann.text or "").strip()
+                and getattr(self.canvas, "editing_label_item_id", None) == item_id
+                and hasattr(self.canvas, "end_label_editing")
+            ):
+                self.canvas.end_label_editing()
 
         needs_list_update = any(k in canvas_attrs for k in ("text", "color", "marker_style"))
         needs_summary_update = any(k in canvas_attrs for k in ("color", "marker_style"))
@@ -590,6 +607,35 @@ class CanvasController:
 
     def on_canvas_node_edit_ended(self, item_id: str):
         self.prop_panel.set_node_edit_active(False)
+
+    def on_label_edit_toggled(self, item_id: str, active: bool):
+        if active:
+            has_label = (
+                self.canvas._find_label_item(item_id) is not None
+                if hasattr(self.canvas, "_find_label_item")
+                else True
+            )
+            if has_label and getattr(self.canvas, "tool_mode", None) != ToolMode.SELECT:
+                self.set_tool_fn(ToolMode.SELECT)
+            self.canvas.start_label_editing(item_id)
+            if (
+                getattr(self.canvas, "editing_label_item_id", None) != item_id
+                and hasattr(self.prop_panel, "set_label_edit_active")
+            ):
+                self.prop_panel.set_label_edit_active(False)
+        else:
+            self.canvas.end_label_editing()
+
+    def on_canvas_label_edit_started(self, item_id: str):
+        if (
+            getattr(self.prop_panel, "current_item_id", None) == item_id
+            and hasattr(self.prop_panel, "set_label_edit_active")
+        ):
+            self.prop_panel.set_label_edit_active(True)
+
+    def on_canvas_label_edit_ended(self, item_id: str):
+        if hasattr(self.prop_panel, "set_label_edit_active"):
+            self.prop_panel.set_label_edit_active(False)
 
     def on_canvas_item_points_updated(self, item_id: str, points):
         ann = self._find_annotation(item_id)
@@ -961,8 +1007,18 @@ class CanvasController:
             and item_id != getattr(self.canvas, "editing_item_id", None)
         ):
             return
-        if hasattr(self.canvas, "scene") and self.canvas.scene:
-            self.canvas.scene.clearSelection()
+        if (
+            getattr(self.canvas, "editing_label_item_id", None)
+            and self.canvas.editing_label_item_id != item_id
+            and hasattr(self.canvas, "end_label_editing")
+        ):
+            self.canvas.end_label_editing()
+        if (
+            getattr(self.canvas, "editing_node_item_id", None)
+            and self.canvas.editing_node_item_id != item_id
+            and hasattr(self.canvas, "end_node_editing")
+        ):
+            self.canvas.end_node_editing()
 
         target_item = None
         if hasattr(self.canvas, "annotation_items") and isinstance(self.canvas.annotation_items, dict):
@@ -975,7 +1031,10 @@ class CanvasController:
                     break
 
         if target_item:
-            target_item.setSelected(True)
+            if getattr(self.canvas, "editing_label_item_id", None) != item_id:
+                if hasattr(self.canvas, "scene") and self.canvas.scene:
+                    self.canvas.scene.clearSelection()
+                target_item.setSelected(True)
             if hasattr(self.canvas, "centerOn"):
                 self.canvas.centerOn(target_item)
             self.on_item_selected(item_id)
