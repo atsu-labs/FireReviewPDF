@@ -610,6 +610,13 @@ class CanvasController:
 
     def on_label_edit_toggled(self, item_id: str, active: bool):
         if active:
+            has_label = (
+                self.canvas._find_label_item(item_id) is not None
+                if hasattr(self.canvas, "_find_label_item")
+                else True
+            )
+            if has_label and getattr(self.canvas, "tool_mode", None) != ToolMode.SELECT:
+                self.set_tool_fn(ToolMode.SELECT)
             self.canvas.start_label_editing(item_id)
             if (
                 getattr(self.canvas, "editing_label_item_id", None) != item_id

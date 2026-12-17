@@ -1825,19 +1825,28 @@ class PDFCanvas(QGraphicsView):
         self.node_edit_ended.emit(ended_id)
         self.viewport().update()
 
+    def _find_label_item(self, item_id):
+        """指定IDに紐づく編集可能な非空ラベル CustomTextItem を返す（なければ None）"""
+        for item in self.scene.items():
+            if (
+                item.data(0) == item_id
+                and isinstance(item, CustomTextItem)
+                and item.data(3) == "label"
+            ):
+                if isinstance(item.parentItem(), CloudItem):
+                    return None
+                if item.toPlainText().strip():
+                    return item
+                return None
+        return None
+
     def start_label_editing(self, item_id):
+        target_label = self._find_label_item(item_id)
+        if target_label is None:
+            return
+
         self.end_label_editing()
         self.end_node_editing()
-
-        target_label = None
-        for item in self.scene.items():
-            if item.data(0) == item_id:
-                if isinstance(item, CustomTextItem) and item.data(3) == "label":
-                    target_label = item
-                    break
-
-        if not target_label or not target_label.toPlainText().strip():
-            return
 
         self.editing_label_item_id = item_id
         self.scene.clearSelection()
@@ -2005,8 +2014,7 @@ class PDFCanvas(QGraphicsView):
         edit_action.triggered.connect(lambda: self.start_node_editing(item_id))
         menu.addAction(edit_action)
         
-        target_item = self.annotation_items.get(item_id)
-        if not isinstance(target_item, CloudItem):
+        if self._find_label_item(item_id) is not None:
             label_action = QAction("🏷️ ラベル位置を調整", self)
             label_action.triggered.connect(lambda: self.start_label_editing(item_id))
             menu.addAction(label_action)

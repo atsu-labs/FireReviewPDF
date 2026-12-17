@@ -4,11 +4,11 @@ import fitz
 import pytest
 from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QGraphicsItem, QMessageBox
+from PySide6.QtWidgets import QGraphicsItem, QGraphicsView, QMenu, QMessageBox
 
 from firereview.main_window import MainWindow
 from firereview.ui.canvas import ToolMode
-from firereview.ui.canvas.items import CustomTextItem
+from firereview.ui.canvas.items import CloudItem, CustomTextItem
 from firereview.ui.panels.property_panel import PropertyPanel
 
 
@@ -315,13 +315,20 @@ class TestIssue114PropertyPanelOrderAndLabelEdit:
         assert bool(line_item.flags() & QGraphicsItem.ItemIsSelectable) is False
 
     def test_start_label_editing_ignores_items_without_valid_label(self, qtbot, window):
-        """ラベルを持たない図形やcloud/textに対するstart_label_editingが無視され状態を壊さないこと"""
+        """レビュー #3: ラベルを持たない図形や描画済みcloud/textに対するstart_label_editingが無視され状態を壊さないこと"""
         poly_ann, _ = _create_poly_and_other(window)
-        cloud_ann = window._add_to_model("cloud", [QPointF(50, 50), QPointF(150, 120)], text="注記")
+        cloud_ann = window._add_to_model(
+            "cloud",
+            [QPointF(50, 50), QPointF(150, 50), QPointF(150, 120), QPointF(50, 120)],
+            text="注記",
+        )
         window.canvas_controller.render_single_annotation(cloud_ann)
         text_ann = window._add_to_model("text", [QPointF(50, 200)], text="単体")
         window.canvas_controller.render_single_annotation(text_ann)
         qtbot.wait(20)
+
+        assert cloud_ann.id in window.canvas.annotation_items
+        assert isinstance(window.canvas.annotation_items[cloud_ann.id], CloudItem)
 
         started = []
         window.canvas.label_edit_started.connect(lambda iid: started.append(iid))
@@ -334,3 +341,132 @@ class TestIssue114PropertyPanelOrderAndLabelEdit:
             assert bool(
                 window.canvas.annotation_items[poly_ann.id].flags() & QGraphicsItem.ItemIsSelectable
             ) is True
+
+    @pytest.mark.parametrize("initial_mode", [ToolMode.NONE, ToolMode.DRAW_LINE])
+    def test_label_edit_button_switches_non_select_tool_to_select_and_drags(
+        self, qtbot, window, initial_mode
+    ):
+        """レビュー #1: ToolMode.NONE や作図ツール選択中にラベル位置編集を押すとSELECTへ切替わりドラッグ＆Undoできること"""
+        poly_ann, _ = _create_poly_and_other(window)
+        window.prop_panel.calc_btn.click()
+        qtbot.wait(20)
+        window.canvas.scene.clearSelection()
+        window.on_selection_cleared()
+
+        window.set_tool(initial_mode)
+        assert window.canvas.tool_mode == initial_mode
+
+        # ナビゲーターから図形を選択した直後は非SELECTツールのまま
+        QTest.mouseClick(window.navigator.rows[poly_ann.id], Qt.LeftButton)
+        qtbot.wait(20)
+        assert window.prop_panel.current_item_id == poly_ann.id
+        assert window.canvas.tool_mode == initial_mode
+
+        # 「🏷️ ラベル位置を編集」押下で SELECT へ切替わりドラッグ＆Undo できること
+        window.prop_panel.label_edit_btn.click()
+        qtbot.wait(20)
+        assert window.canvas.tool_mode == ToolMode.SELECT
+        assert window.canvas.dragMode() == QGraphicsView.NoDrag
+        assert window.canvas.editing_label_item_id == poly_ann.id
+        assert window.prop_panel.label_edit_btn.isChecked() is True
+
+        label_item = _find_label_child(window.canvas.annotation_items[poly_ann.id])
+        center = label_item.mapToScene(label_item.boundingRect().center())
+        _drag_scene(qtbot, window.canvas, center, QPointF(30, -20))
+
+        assert abs(poly_ann.label_offset[0] - 30.0) < 2.0
+        assert abs(poly_ann.label_offset[1] - (-20.0)) < 2.0
+        assert len(window.model.annotations) == 2
+        assert window.undo_stack.command(window.undo_stack.count() - 1).text() == "ラベル位置の移動"
+
+    def test_start_label_editing_noop_preserves_ongoing_node_or_label_edit(self, qtbot, window):
+        """レビュー #2: 他アイテムへの無効なstart_label_editing呼び出しが進行中の頂点編集・ラベル編集を解除しないこと"""
+        poly_ann, line_ann = _create_poly_and_other(window)
+        cloud_ann = window._add_to_model(
+            "cloud",
+            [QPointF(50, 50), QPointF(150, 50), QPointF(150, 120), QPointF(50, 120)],
+            text="注記",
+        )
+        window.canvas_controller.render_single_annotation(cloud_ann)
+        text_ann = window._add_to_model("text", [QPointF(50, 200)], text="単体")
+        window.canvas_controller.render_single_annotation(text_ann)
+        qtbot.wait(20)
+
+        # 1. poly を頂点編集中にラベルなし対象へ start_label_editing を呼ぶ
+        window.prop_panel.node_edit_btn.click()
+        qtbot.wait(20)
+        assert window.canvas.editing_node_item_id == poly_ann.id
+        assert len(window.canvas.vertex_handles) == 4
+
+        for invalid_id in (line_ann.id, cloud_ann.id, text_ann.id):
+            window.canvas.start_label_editing(invalid_id)
+            qtbot.wait(10)
+            assert window.canvas.editing_node_item_id == poly_ann.id
+            assert len(window.canvas.vertex_handles) == 4
+            assert window.prop_panel.node_edit_btn.isChecked() is True
+            assert window.canvas.editing_label_item_id is None
+
+        window.prop_panel.node_edit_btn.click()
+        qtbot.wait(20)
+
+        # 2. poly をラベル編集中にラベルなし対象へ start_label_editing を呼ぶ
+        window.prop_panel.calc_btn.click()
+        qtbot.wait(20)
+        window.prop_panel.label_edit_btn.click()
+        qtbot.wait(20)
+        label_item = _find_label_child(window.canvas.annotation_items[poly_ann.id])
+        assert window.canvas.editing_label_item_id == poly_ann.id
+        assert label_item.has_border is True
+
+        for invalid_id in (line_ann.id, cloud_ann.id, text_ann.id):
+            window.canvas.start_label_editing(invalid_id)
+            qtbot.wait(10)
+            assert window.canvas.editing_label_item_id == poly_ann.id
+            assert window.prop_panel.label_edit_btn.isChecked() is True
+            assert label_item.has_border is True
+
+    def test_object_context_menu_label_action_matches_valid_label_availability(
+        self, qtbot, window, monkeypatch
+    ):
+        """レビュー #4: 右クリックメニュー「🏷️ ラベル位置を調整」が有効な非空ラベルを持つ対象のみに表示されること"""
+        poly_ann, line_ann = _create_poly_and_other(window)
+        cloud_ann = window._add_to_model(
+            "cloud",
+            [QPointF(50, 50), QPointF(150, 50), QPointF(150, 120), QPointF(50, 120)],
+            text="注記",
+        )
+        window.canvas_controller.render_single_annotation(cloud_ann)
+        text_ann = window._add_to_model("text", [QPointF(50, 200)], text="単体")
+        window.canvas_controller.render_single_annotation(text_ann)
+        marker_ann = window._add_to_model("marker", [QPointF(300, 100)])
+        window.canvas_controller.render_single_annotation(marker_ann)
+        window.prop_panel.calc_btn.click()
+        qtbot.wait(20)
+
+        captured_menus = []
+
+        class FakeMenu(QMenu):
+            def exec(self, *args, **kwargs):
+                captured_menus.append(self)
+                return None
+
+        monkeypatch.setattr("firereview.ui.canvas.view.QMenu", FakeMenu)
+
+        def _menu_texts_for(item_id: str):
+            captured_menus.clear()
+            window.canvas._show_object_context_menu(QPoint(0, 0), item_id)
+            assert len(captured_menus) == 1
+            return [act.text() for act in captured_menus[0].actions() if act.text()]
+
+        # 計算済み図形には表示される
+        assert "🏷️ ラベル位置を調整" in _menu_texts_for(poly_ann.id)
+
+        # 未計算図形・描画済みcloud・text単体・markerには表示されない
+        for item_id in (line_ann.id, cloud_ann.id, text_ann.id, marker_ann.id):
+            assert "🏷️ ラベル位置を調整" not in _menu_texts_for(item_id)
+
+        # 計算済み図形でもラベル文字を空にクリアした後は表示されない
+        window.prop_panel.text_edit.setPlainText("")
+        qtbot.wait(20)
+        assert "🏷️ ラベル位置を調整" not in _menu_texts_for(poly_ann.id)
+
