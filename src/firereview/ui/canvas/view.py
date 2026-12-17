@@ -1759,6 +1759,8 @@ class PDFCanvas(QGraphicsView):
 
     def _find_editable_node_target(self, item_id):
         """指定IDの頂点編集対象アイテムと編集可能頂点リストを返す（対象外なら (None, [])）"""
+        if not item_id:
+            return None, []
         target_item = None
         for item in self.scene.items():
             if item.data(0) == item_id:

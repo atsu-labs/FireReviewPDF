@@ -4,7 +4,7 @@ import fitz
 import pytest
 from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QGraphicsView, QMenu, QMessageBox
+from PySide6.QtWidgets import QGraphicsLineItem, QGraphicsView, QMenu, QMessageBox
 
 from firereview.main_window import MainWindow
 from firereview.ui.canvas import ToolMode
@@ -155,10 +155,21 @@ class TestIssue122NodeEditToolSwitch:
 
         text_ann = window._add_to_model("text", [QPointF(120, 260)], text="単体テキスト")
         window.canvas_controller.render_single_annotation(text_ann)
+        aux_line = QGraphicsLineItem(0, 0, 100, 100)
+        window.canvas.scene.addItem(aux_line)
         qtbot.wait(20)
 
         window.set_tool(initial_mode)
-        for invalid_id in (circle_ann.id, arc_ann.id, marker_ann.id, text_ann.id, "nonexistent"):
+        for invalid_id in (
+            circle_ann.id,
+            arc_ann.id,
+            marker_ann.id,
+            text_ann.id,
+            "nonexistent",
+            None,
+            "",
+        ):
+            assert window.canvas._find_editable_node_target(invalid_id) == (None, [])
             window.on_node_edit_toggled(invalid_id, True)
             qtbot.wait(10)
             assert window.canvas.tool_mode == initial_mode
@@ -185,6 +196,8 @@ class TestIssue122NodeEditToolSwitch:
 
         text_ann = window._add_to_model("text", [QPointF(120, 260)], text="単体")
         window.canvas_controller.render_single_annotation(text_ann)
+        aux_line = QGraphicsLineItem(0, 0, 100, 100)
+        window.canvas.scene.addItem(aux_line)
         qtbot.wait(20)
 
         node_started = []
@@ -194,7 +207,15 @@ class TestIssue122NodeEditToolSwitch:
         window.canvas.node_edit_ended.connect(lambda iid: node_ended.append(iid))
         window.canvas.label_edit_ended.connect(lambda iid: label_ended.append(iid))
 
-        invalid_ids = (circle_ann.id, arc_ann.id, marker_ann.id, text_ann.id, "nonexistent")
+        invalid_ids = (
+            circle_ann.id,
+            arc_ann.id,
+            marker_ann.id,
+            text_ann.id,
+            "nonexistent",
+            None,
+            "",
+        )
 
         # 1. 多角形を頂点編集中に無効対象へ start_node_editing を呼ぶ
         window.prop_panel.node_edit_btn.click()
@@ -310,10 +331,15 @@ class TestIssue122NodeEditToolSwitch:
         assert panel.node_edit_btn.isChecked() is True
         assert panel.node_edit_btn.text() == "✅ 編集完了"
 
-        panel.clear_panel()
-        assert panel.current_item_id is None
-        panel.set_node_edit_active(True)
+        # current_item_id が None の状態でチェック済みボタンを set_node_edit_active(False) で戻せること
+        panel.current_item_id = None
+        assert panel.node_edit_btn.isChecked() is True
         panel.set_node_edit_active(False)
+        assert panel.node_edit_btn.isChecked() is False
+        assert panel.node_edit_btn.text() == "📐 頂点を編集"
+
+        # current_item_id が None の状態での set_node_edit_active(True) は無視されること
+        panel.set_node_edit_active(True)
         assert panel.node_edit_btn.isChecked() is False
         assert panel.node_edit_btn.text() == "📐 頂点を編集"
         assert emitted == []
