@@ -236,10 +236,8 @@ class PDFCanvas(QGraphicsView):
         self.continuous_shape = continuous
 
     def set_tool_mode(self, mode):
-        if self.tool_mode == ToolMode.SELECT and mode != ToolMode.SELECT:
+        if mode != ToolMode.SELECT:
             self.end_node_editing()
-            self.end_label_editing()
-        elif mode != ToolMode.SELECT:
             self.end_label_editing()
         self.tool_mode = mode
         self.temp_points = []
@@ -1759,10 +1757,8 @@ class PDFCanvas(QGraphicsView):
 
     # === Node Editing Implementation ===
 
-    def start_node_editing(self, item_id):
-        self.end_node_editing()
-        self.end_label_editing()
-        
+    def _find_editable_node_target(self, item_id):
+        """指定IDの頂点編集対象アイテムと編集可能頂点リストを返す（対象外なら (None, [])）"""
         target_item = None
         for item in self.scene.items():
             if item.data(0) == item_id:
@@ -1770,24 +1766,32 @@ class PDFCanvas(QGraphicsView):
                     continue
                 target_item = item
                 break
-        if not target_item:
-            return
-            
+        if target_item is None:
+            return None, []
+
         points = self._get_item_points(target_item)
-        if not points:
+        editable_points = [
+            (i, pt)
+            for i, pt in enumerate(points)
+            if not (isinstance(target_item, CustomTextItem) and i == 0)
+        ]
+        if not editable_points:
+            return None, []
+        return target_item, editable_points
+
+    def start_node_editing(self, item_id):
+        target_item, editable_points = self._find_editable_node_target(item_id)
+        if target_item is None:
             return
-            
-        for i, pt in enumerate(points):
-            # Skip the first node (text box position itself) for CustomTextItem
-            if isinstance(target_item, CustomTextItem) and i == 0:
-                continue
+
+        self.end_node_editing()
+        self.end_label_editing()
+
+        for i, pt in editable_points:
             handle = VertexHandleItem(target_item, i, self)
             local_pt = target_item.mapFromScene(pt)
             handle.setPos(local_pt)
             self.vertex_handles.append(handle)
-
-        if not self.vertex_handles:
-            return
 
         self.editing_node_item_id = item_id
         target_item.setFlag(QGraphicsItem.ItemIsMovable, False)
@@ -1820,6 +1824,11 @@ class PDFCanvas(QGraphicsView):
         if self.active_edit_mode and self.editing_item_id:
             target_item = self.annotation_items.get(self.editing_item_id)
             if target_item:
+                target_item.setSelected(True)
+                target_item.setData(1, target_item.pos())
+        elif self.tool_mode == ToolMode.SELECT and not self.scene.selectedItems():
+            target_item = self.annotation_items.get(ended_id)
+            if target_item and (target_item.flags() & QGraphicsItem.ItemIsSelectable):
                 target_item.setSelected(True)
                 target_item.setData(1, target_item.pos())
         self.node_edit_ended.emit(ended_id)
@@ -2010,9 +2019,10 @@ class PDFCanvas(QGraphicsView):
 
             menu.addSeparator()
 
-        edit_action = QAction("📐 頂点を編集", self)
-        edit_action.triggered.connect(lambda: self.start_node_editing(item_id))
-        menu.addAction(edit_action)
+        if self._find_editable_node_target(item_id)[0] is not None:
+            edit_action = QAction("📐 頂点を編集", self)
+            edit_action.triggered.connect(lambda: self.start_node_editing(item_id))
+            menu.addAction(edit_action)
         
         if self._find_label_item(item_id) is not None:
             label_action = QAction("🏷️ ラベル位置を調整", self)

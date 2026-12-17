@@ -806,13 +806,15 @@ class PropertyPanel(QWidget):
             self.node_edit_toggled.emit(self.current_item_id, checked)
 
     def set_node_edit_active(self, active):
-        if self.current_item_id:
+        if self.current_item_id or not active:
             self._block_signals = True
+            self.node_edit_btn.blockSignals(True)
             self.node_edit_btn.setChecked(active)
             if active:
                 self.node_edit_btn.setText("✅ 編集完了")
             else:
                 self.node_edit_btn.setText("📐 頂点を編集")
+            self.node_edit_btn.blockSignals(False)
             self._block_signals = False
 
     def _on_label_edit_toggled(self, checked):
