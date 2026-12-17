@@ -316,3 +316,221 @@ class TestIssue113ActiveEditMode:
         assert bool(poly_item.flags() & QGraphicsItem.ItemIsSelectable) is False
         assert line_item.opacity() == 1.0
         assert bool(line_item.flags() & QGraphicsItem.ItemIsSelectable) is True
+
+    def test_starting_node_edit_during_label_edit_is_mutually_exclusive(self, qtbot, window):
+        """レビュー #1: ラベル編集中に頂点編集を開始するとラベル編集が解除され即座に頂点ドラッグできること"""
+        poly_ann, _ = _setup_two_shapes(window)
+        window.navigator.rows[poly_ann.id].edit_btn.click()
+        window.prop_panel.calc_btn.click()
+        qtbot.wait(20)
+
+        poly_item = window.canvas.annotation_items[poly_ann.id]
+        label_item = _find_label_child(poly_item)
+        assert label_item is not None
+
+        window.canvas.start_label_editing(poly_ann.id)
+        qtbot.wait(20)
+        assert window.canvas.editing_label_item_id == poly_ann.id
+        assert label_item.has_border is True
+
+        # ラベル編集中に「📐 頂点を編集」ボタンを押下
+        window.prop_panel.node_edit_btn.click()
+        qtbot.wait(30)
+
+        assert window.canvas.editing_label_item_id is None
+        assert label_item.has_border is False
+        assert window.canvas.editing_node_item_id == poly_ann.id
+        assert len(window.canvas.vertex_handles) == 4
+
+        # 初回ドラッグから頂点が即座に移動できること（ラベル外側クリックに奪われない）
+        orig_pt = QPointF(poly_ann.points[2])
+        handle = window.canvas.vertex_handles[2]
+        _drag_scene(qtbot, window.canvas, handle.scenePos(), QPointF(30, 20))
+        assert abs(poly_ann.points[2].x() - (orig_pt.x() + 30)) < 2
+        assert abs(poly_ann.points[2].y() - (orig_pt.y() + 20)) < 2
+
+    def test_navigator_other_row_click_is_blocked_and_same_row_keeps_node_edit_btn(
+        self, qtbot, window
+    ):
+        """レビュー #2: 個別編集中に他行クリックが抑止され、自対象行クリック時は頂点編集ボタン状態が保たれること"""
+        poly_ann, line_ann = _setup_two_shapes(window)
+        window.navigator.rows[poly_ann.id].edit_btn.click()
+        window.prop_panel.node_edit_btn.click()
+        qtbot.wait(20)
+
+        assert window.prop_panel.current_item_id == poly_ann.id
+        assert window.prop_panel.node_edit_btn.isChecked() is True
+
+        # 他オブジェクト行本体をクリックしても選択・プロパティパネルが切り替わらないこと
+        QTest.mouseClick(window.navigator.rows[line_ann.id], Qt.LeftButton)
+        qtbot.wait(20)
+        assert window.canvas.active_edit_mode is True
+        assert window.canvas.editing_item_id == poly_ann.id
+        assert window.prop_panel.current_item_id == poly_ann.id
+        assert window.navigator.selected_id == poly_ann.id
+        assert window.canvas.annotation_items[poly_ann.id].isSelected() is True
+        assert window.canvas.annotation_items[line_ann.id].isSelected() is False
+
+        # 自対象行をクリックして on_item_selected が走っても node_edit_btn のチェック状態が維持されること
+        QTest.mouseClick(window.navigator.rows[poly_ann.id], Qt.LeftButton)
+        qtbot.wait(20)
+        assert window.prop_panel.current_item_id == poly_ann.id
+        assert window.canvas.editing_node_item_id == poly_ann.id
+        assert window.prop_panel.node_edit_btn.isChecked() is True
+
+    def test_label_inplace_text_editing_inside_active_edit_mode_does_not_drag(
+        self, qtbot, window
+    ):
+        """レビュー #3: 個別編集＋ラベル編集中のインプレース文字編集時にクリックがドラッグに奪われないこと"""
+        poly_ann, _ = _setup_two_shapes(window)
+        window.navigator.rows[poly_ann.id].edit_btn.click()
+        window.prop_panel.calc_btn.click()
+        qtbot.wait(20)
+
+        poly_item = window.canvas.annotation_items[poly_ann.id]
+        label_item = _find_label_child(poly_item)
+        assert label_item is not None
+
+        window.canvas.start_label_editing(poly_ann.id)
+        qtbot.wait(20)
+
+        # ラベルをダブルクリックしてインプレース編集を開始
+        label_center = label_item.mapToScene(label_item.boundingRect().center())
+        QTest.mouseDClick(
+            window.canvas.viewport(),
+            Qt.LeftButton,
+            Qt.NoModifier,
+            window.canvas.mapFromScene(label_center),
+        )
+        qtbot.wait(20)
+        assert bool(label_item.textInteractionFlags() & Qt.TextEditorInteraction) is True
+        assert window.canvas.get_active_text_editor_item() is label_item
+
+        # インプレース編集状態でラベル上をドラッグしても label_offset が動かず文字編集フォーカスが維持されること
+        orig_offset = list(poly_ann.label_offset)
+        v1 = window.canvas.mapFromScene(label_center)
+        v2 = window.canvas.mapFromScene(label_center + QPointF(30, 15))
+        QTest.mousePress(window.canvas.viewport(), Qt.LeftButton, Qt.NoModifier, v1)
+        assert window.canvas.tools[ToolMode.SELECT]._dragging_items is False
+        QTest.mouseMove(window.canvas.viewport(), QPoint(int(round(v2.x())), int(round(v2.y()))))
+        QTest.mouseRelease(window.canvas.viewport(), Qt.LeftButton, Qt.NoModifier, v2)
+        qtbot.wait(30)
+        assert poly_ann.label_offset == orig_offset
+        assert window.canvas.tools[ToolMode.SELECT]._dragging_items is False
+        assert bool(label_item.textInteractionFlags() & Qt.TextEditorInteraction) is True
+        assert window.canvas.get_active_text_editor_item() is label_item
+
+        # Esc 1回目はインプレース編集をキャンセル、ラベル編集状態は終了せず残る
+        QTest.keyClick(window.canvas, Qt.Key_Escape)
+        qtbot.wait(20)
+        assert bool(label_item.textInteractionFlags() & Qt.TextEditorInteraction) is False
+        assert window.canvas.editing_label_item_id == poly_ann.id
+
+    def test_start_node_editing_ignores_text_without_leader(self, qtbot, window):
+        """レビュー #4: 引き出し線なしテキストでは start_node_editing に入らず node_edit_started も発火しないこと"""
+        text_ann = window._add_to_model("text", [QPointF(150, 150)], text="メモ")
+        window.canvas_controller.render_single_annotation(text_ann)
+        qtbot.wait(20)
+
+        started_ids = []
+        window.canvas.node_edit_started.connect(lambda iid: started_ids.append(iid))
+
+        window.navigator.rows[text_ann.id].edit_btn.click()
+        qtbot.wait(20)
+        assert window.prop_panel.node_edit_container.isVisible() is False
+
+        window.canvas.start_node_editing(text_ann.id)
+        qtbot.wait(20)
+
+        text_item = window.canvas.annotation_items[text_ann.id]
+        assert window.canvas.editing_node_item_id is None
+        assert window.canvas.vertex_handles == []
+        assert started_ids == []
+        assert bool(text_item.flags() & QGraphicsItem.ItemIsMovable) is True
+
+    def test_passthrough_drag_context_menu_node_sync_space_pan_and_key_guards(
+        self, qtbot, window, monkeypatch
+    ):
+        """レビュー #5: 貫通ドラッグ/右クリックメニュー・右クリック頂点編集同期・Spaceパン・Esc/キー切替抑止"""
+        poly_ann, _ = _setup_two_shapes(window)
+        # 上に重なる多角形を追加（描画順的に前面）
+        window.on_polygon_complete(
+            [QPointF(250, 220), QPointF(450, 220), QPointF(450, 380), QPointF(250, 380)]
+        )
+        overlap_ann = window.model.annotations[2]
+        window.canvas.scene.clearSelection()
+        window.on_selection_cleared()
+
+        window.navigator.rows[poly_ann.id].edit_btn.click()
+        qtbot.wait(20)
+
+        # 1. 重なっている別図形の下にある poly を貫通ドラッグできること
+        orig_p0 = QPointF(poly_ann.points[0])
+        orig_overlap_p0 = QPointF(overlap_ann.points[0])
+        _drag_scene(qtbot, window.canvas, QPointF(350, 300), QPointF(40, 25))
+        assert abs(poly_ann.points[0].x() - (orig_p0.x() + 40)) < 2
+        assert abs(poly_ann.points[0].y() - (orig_p0.y() + 25)) < 2
+        assert overlap_ann.points[0] == orig_overlap_p0
+        assert window.canvas.scene.mouseGrabberItem() is None
+
+        # 2. 重なっている位置で右クリック -> poly 向けのコンテキストメニューが貫通起動すること
+        menu_calls = []
+        monkeypatch.setattr(
+            window.canvas,
+            "_show_object_context_menu",
+            lambda _gpos, iid: menu_calls.append(iid),
+        )
+        hit_pos = window.canvas.mapFromScene(QPointF(350, 300))
+        QTest.mouseClick(window.canvas.viewport(), Qt.RightButton, Qt.NoModifier, hit_pos)
+        qtbot.wait(20)
+        assert menu_calls == [poly_ann.id]
+
+        # 3. 右クリック経路等で start_node_editing を呼んだときも node_edit_started によりボタンが同期すること
+        assert window.prop_panel.node_edit_btn.isChecked() is False
+        window.canvas.start_node_editing(poly_ann.id)
+        qtbot.wait(20)
+        assert window.prop_panel.node_edit_btn.isChecked() is True
+        window.canvas.end_node_editing()
+        qtbot.wait(20)
+        assert window.prop_panel.node_edit_btn.isChecked() is False
+
+        # 4. 通常時の Esc で個別編集対象の選択・プロパティパネルが解除されないこと
+        QTest.keyClick(window.canvas, Qt.Key_Escape)
+        qtbot.wait(20)
+        assert window.canvas.annotation_items[poly_ann.id].isSelected() is True
+        assert window.prop_panel.current_item_id == poly_ann.id
+
+        # 5. シングルキー（L 等）でツールが SELECT から切り替わらないこと
+        QTest.keyClick(window.canvas, Qt.Key_L)
+        qtbot.wait(20)
+        assert window.canvas.tool_mode == ToolMode.SELECT
+        QTest.keyClick(window, Qt.Key_L)
+        qtbot.wait(20)
+        assert window.canvas.tool_mode == ToolMode.SELECT
+
+        # 6. 個別編集モード中も Space 押下中の一時パンが動作すること
+        window.canvas.zoom_in()
+        window.canvas.zoom_in()
+        window.canvas.zoom_in()
+        qtbot.wait(20)
+        hbar = window.canvas.horizontalScrollBar()
+        vbar = window.canvas.verticalScrollBar()
+        hbar.setValue((hbar.minimum() + hbar.maximum()) // 2)
+        vbar.setValue((vbar.minimum() + vbar.maximum()) // 2)
+        before_h, before_v = hbar.value(), vbar.value()
+
+        QTest.keyPress(window.canvas, Qt.Key_Space)
+        assert getattr(window.canvas, "_space_held", False) is True
+        p1 = QPoint(150, 150)
+        p2 = QPoint(100, 110)
+        QTest.mousePress(window.canvas.viewport(), Qt.LeftButton, Qt.NoModifier, p1)
+        assert getattr(window.canvas, "_space_pan_active", False) is True
+        QTest.mouseMove(window.canvas.viewport(), p2)
+        QTest.mouseRelease(window.canvas.viewport(), Qt.LeftButton, Qt.NoModifier, p2)
+        QTest.keyRelease(window.canvas, Qt.Key_Space)
+        qtbot.wait(20)
+
+        assert hbar.value() != before_h or vbar.value() != before_v
+        assert getattr(window.canvas, "_space_pan_active", False) is False
+        assert getattr(window.canvas, "_space_held", False) is False
+

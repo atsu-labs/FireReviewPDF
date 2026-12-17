@@ -628,6 +628,9 @@ class PDFCanvas(QGraphicsView):
                             break
 
                     if target_label is not None:
+                        if target_label.textInteractionFlags() & Qt.TextEditorInteraction:
+                            super().mousePressEvent(event)
+                            return
                         tool = self._get_active_tool()
                         if tool and hasattr(tool, "begin_item_drag"):
                             tool.begin_item_drag(target_label, self.scene, pos)
@@ -1756,6 +1759,7 @@ class PDFCanvas(QGraphicsView):
 
     def start_node_editing(self, item_id):
         self.end_node_editing()
+        self.end_label_editing()
         
         target_item = None
         for item in self.scene.items():
@@ -1770,8 +1774,6 @@ class PDFCanvas(QGraphicsView):
         points = self._get_item_points(target_item)
         if not points:
             return
-
-        self.editing_node_item_id = item_id
             
         for i, pt in enumerate(points):
             # Skip the first node (text box position itself) for CustomTextItem
@@ -1781,7 +1783,11 @@ class PDFCanvas(QGraphicsView):
             local_pt = target_item.mapFromScene(pt)
             handle.setPos(local_pt)
             self.vertex_handles.append(handle)
-            
+
+        if not self.vertex_handles:
+            return
+
+        self.editing_node_item_id = item_id
         target_item.setFlag(QGraphicsItem.ItemIsMovable, False)
         self.node_edit_started.emit(item_id)
         self.viewport().update()

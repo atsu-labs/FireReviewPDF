@@ -340,6 +340,10 @@ class CanvasController:
                 show_radial_line=getattr(ann, "show_radial_line", False),
             )
             self.navigator.set_selected_object(item_id)
+            if getattr(self.canvas, "editing_node_item_id", None) == ann.id and hasattr(
+                self.prop_panel, "set_node_edit_active"
+            ):
+                self.prop_panel.set_node_edit_active(True)
 
     def on_selection_cleared(self):
         self.prop_panel.clear_panel()
@@ -952,6 +956,11 @@ class CanvasController:
         self._refresh_prop_panel_if_selected(ann)
 
     def on_object_selected_from_panel(self, item_id: str):
+        if (
+            getattr(self.canvas, "active_edit_mode", False)
+            and item_id != getattr(self.canvas, "editing_item_id", None)
+        ):
+            return
         if hasattr(self.canvas, "scene") and self.canvas.scene:
             self.canvas.scene.clearSelection()
 

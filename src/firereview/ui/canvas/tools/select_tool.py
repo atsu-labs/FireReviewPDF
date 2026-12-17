@@ -367,7 +367,12 @@ class SelectTool(BaseCanvasTool):
             # ここでイベントを消費すると view がシーンへ release を配送せず、
             # VertexHandleItem.mouseReleaseEvent（ドラッグ完了の通知）が
             # 呼ばれなくなるため、シーン側の処理に委ねる。
-            if isinstance(scene.mouseGrabberItem(), VertexHandleItem):
+            grabber = scene.mouseGrabberItem()
+            if isinstance(grabber, VertexHandleItem):
+                return False
+            if isinstance(grabber, CustomTextItem) and (
+                grabber.textInteractionFlags() & Qt.TextEditorInteraction
+            ):
                 return False
 
             # 1. Finish rubberband selection
