@@ -14,3 +14,14 @@ def pt_to_canvas_px(pt: float, dpi: float = CANVAS_DPI) -> float:
 def font_pt_to_pixel_size(font_size_pt: float, dpi: float = CANVAS_DPI) -> int:
     """フォントサイズ(pt)をキャンバス用 QFont.setPixelSize の整数px値へ変換する。"""
     return max(1, round(pt_to_canvas_px(font_size_pt, dpi=dpi)))
+
+
+MARKER_LINE_WIDTH_SCALE: float = 3.0
+MARKER_MIN_SIZE_PT: float = 10.0 * CANVAS_PX_TO_PT
+MARKER_CIRCLE_STROKE_PT: float = 0.5
+MARKER_CROSS_STROKE_PT: float = 1.0
+
+
+def compute_marker_size_pt(line_width_pt: float) -> float:
+    """線幅(pt)から端点・中心マーカーの基準サイズ(pt)を返す（画面・PDF共通）。"""
+    return max(float(line_width_pt) * MARKER_LINE_WIDTH_SCALE, MARKER_MIN_SIZE_PT)

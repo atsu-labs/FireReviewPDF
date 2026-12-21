@@ -1,6 +1,7 @@
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPen, QColor, QPolygonF
 from PySide6.QtWidgets import QGraphicsPolygonItem
+from firereview.services.units import pt_to_canvas_px
 from .base_tool import BaseCanvasTool
 from ..enums import ToolMode
 from ..utils import make_axis_aligned_rect_points
@@ -41,11 +42,8 @@ class RectangleTool(BaseCanvasTool):
 
         if getattr(self.canvas, "temp_rect", None) is None:
             self.canvas.temp_rect = QGraphicsPolygonItem(QPolygonF(pts))
-            pen = QPen(
-                QColor(self.canvas.current_shape_color),
-                self.canvas.current_shape_line_width,
-            )
-            pen.setCosmetic(True)
+            pen = QPen(QColor(self.canvas.current_shape_color))
+            pen.setWidthF(pt_to_canvas_px(self.canvas.current_shape_line_width))
             self.canvas.temp_rect.setPen(pen)
 
             fill_opacity = getattr(self.canvas, "current_fill_opacity", 30)

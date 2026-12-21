@@ -63,8 +63,7 @@ class TestShapeRenderersLinewidthDpi:
         LinePdfRenderer().render(ctx, ann)
 
         assert len(page.draw_line_calls) == 1
-        expected_width = 4 * dpi_factor
-        assert page.draw_line_calls[0]["width"] == pytest.approx(expected_width)
+        assert page.draw_line_calls[0]["width"] == pytest.approx(4.0)
 
     def test_polyline_renderer_linewidth_and_marker_scaled(self):
         page = DummyPage()
@@ -78,13 +77,12 @@ class TestShapeRenderersLinewidthDpi:
         PolylinePdfRenderer().render(ctx, ann)
 
         assert len(page.draw_line_calls) == 2
-        expected_width = 3 * dpi_factor
         for call in page.draw_line_calls:
-            assert call["width"] == pytest.approx(expected_width)
+            assert call["width"] == pytest.approx(3.0)
 
-        # start_marker="circle" -> draw_circle with width=1 * dpi_factor
+        # start_marker="circle" -> draw_circle with MARKER_CIRCLE_STROKE_PT (0.5 pt)
         assert len(page.draw_circle_calls) == 1
-        assert page.draw_circle_calls[0]["width"] == pytest.approx(1 * dpi_factor)
+        assert page.draw_circle_calls[0]["width"] == pytest.approx(0.5)
 
     def test_polygon_renderer_linewidth_scaled(self):
         page = DummyPage()
@@ -97,8 +95,7 @@ class TestShapeRenderersLinewidthDpi:
         PolygonPdfRenderer().render(ctx, ann)
 
         assert len(page.draw_polyline_calls) == 1
-        expected_width = 5 * dpi_factor
-        assert page.draw_polyline_calls[0]["width"] == pytest.approx(expected_width)
+        assert page.draw_polyline_calls[0]["width"] == pytest.approx(5.0)
 
     def test_circle_renderer_linewidth_and_center_marker_scaled(self):
         page = DummyPage()
@@ -114,13 +111,12 @@ class TestShapeRenderersLinewidthDpi:
 
         # Circle outline
         assert len(page.draw_circle_calls) == 1
-        expected_width = 2 * dpi_factor
-        assert page.draw_circle_calls[0]["width"] == pytest.approx(expected_width)
+        assert page.draw_circle_calls[0]["width"] == pytest.approx(2.0)
 
-        # Cross marker (2 lines with width=1.5 * dpi_factor)
+        # Cross marker (2 lines with MARKER_CROSS_STROKE_PT = 1.0 pt)
         assert len(page.draw_line_calls) == 2
         for call in page.draw_line_calls:
-            assert call["width"] == pytest.approx(1.5 * dpi_factor)
+            assert call["width"] == pytest.approx(1.0)
 
     def test_arc_renderer_linewidth_and_radial_line_scaled(self):
         page = DummyPage()
@@ -134,11 +130,10 @@ class TestShapeRenderersLinewidthDpi:
         ctx = create_mock_context(page, ann, dpi_factor)
         ArcPdfRenderer().render(ctx, ann)
 
-        # All lines (arc segments + radial line) should use ann.line_width * dpi_factor
-        expected_width = 3 * dpi_factor
+        # All lines (arc segments + radial line) should use float(ann.line_width)
         assert len(page.draw_line_calls) > 0
         for call in page.draw_line_calls:
-            assert call["width"] == pytest.approx(expected_width)
+            assert call["width"] == pytest.approx(3.0)
 
 
 class TestPdfExportEndToEndWithLinewidthDpi:

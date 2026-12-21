@@ -136,7 +136,7 @@ class TestAnnotation:
         assert ann.color == "#7c4dff"
         assert ann.stroke_opacity == 100
         assert ann.fill_opacity == 30
-        assert ann.line_width == 2
+        assert ann.line_width == 1.0
         assert ann.page_num == 0
         assert ann.points == []
 

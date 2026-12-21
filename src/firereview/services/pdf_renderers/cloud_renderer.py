@@ -25,7 +25,7 @@ class CloudPdfRenderer(BasePdfRenderer):
         shape.finish(
             color=ctx.color,
             fill=_pdf_fill,
-            width=ann.line_width * ctx.dpi_factor,
+            width=float(ann.line_width),
             closePath=True,
             stroke_opacity=ctx.stroke_opacity,
             fill_opacity=ctx.fill_opacity if _pdf_fill else 1,

@@ -8,7 +8,7 @@ from .color_picker_popup import ColorPickerPopup
 
 class ToolOptionsBar(QFrame):
     # Signals to notify the orchestrator (MainWindow/Canvas) about option changes
-    line_width_changed = Signal(int)
+    line_width_changed = Signal(float)
     shape_color_changed = Signal(str)
     fill_color_changed = Signal(str)
     fill_opacity_changed = Signal(int)
@@ -37,7 +37,7 @@ class ToolOptionsBar(QFrame):
         self.setMinimumHeight(40)
         
         # State variables
-        self.current_line_width = 2
+        self.current_line_width = 1.0
         self.current_shape_color = "#7c4dff"
         self.current_fill_color = "#7c4dff"
         self.current_fill_opacity = 30
@@ -67,8 +67,11 @@ class ToolOptionsBar(QFrame):
         shape_layout.setContentsMargins(0, 0, 0, 0)
 
         shape_layout.addWidget(QLabel("線の太さ:"))
-        self.tool_line_width_spin = QSpinBox()
-        self.tool_line_width_spin.setRange(1, 20)
+        self.tool_line_width_spin = QDoubleSpinBox()
+        self.tool_line_width_spin.setRange(0.5, 50.0)
+        self.tool_line_width_spin.setSingleStep(0.5)
+        self.tool_line_width_spin.setDecimals(1)
+        self.tool_line_width_spin.setSuffix(" pt")
         self.tool_line_width_spin.setValue(self.current_line_width)
         self.tool_line_width_spin.valueChanged.connect(self._on_line_width_changed)
         shape_layout.addWidget(self.tool_line_width_spin)
@@ -290,7 +293,7 @@ class ToolOptionsBar(QFrame):
     # --- UI updates when tool switches ---
     def set_shape_options(
         self,
-        line_width: int,
+        line_width: float,
         shape_color: str,
         fill_color: str,
         fill_opacity: int,

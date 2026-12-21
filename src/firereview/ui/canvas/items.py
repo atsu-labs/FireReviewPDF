@@ -1,6 +1,7 @@
 from PySide6.QtWidgets import QGraphicsTextItem, QGraphicsEllipseItem, QGraphicsItem, QGraphicsLineItem, QGraphicsPathItem
 from PySide6.QtCore import Qt, Signal, QRectF, QPointF
 from PySide6.QtGui import QPen, QColor, QPainter, QPainterPath, QFont
+from firereview.services.units import pt_to_canvas_px
 from .utils import build_cloud_path
 
 
@@ -14,7 +15,7 @@ class CustomTextItem(QGraphicsTextItem):
         self._editing_initial_text = None
         self.has_border = False
         self.border_color = QColor("#ff0000")
-        self.border_width = 2
+        self.border_width = 1.0
         
         self.has_leader = False
         self.leader_end_point = QPointF(0, 0)
@@ -83,16 +84,16 @@ class CustomTextItem(QGraphicsTextItem):
         # Set line coordinates in local coordinates
         self.leader_line_item.setLine(best_pt.x(), best_pt.y(), local_end_pt.x(), local_end_pt.y())
         
-        pen = QPen(self.border_color, self.border_width)
-        pen.setCosmetic(True)
+        pen = QPen(self.border_color)
+        pen.setWidthF(pt_to_canvas_px(self.border_width))
         self.leader_line_item.setPen(pen)
 
     def paint(self, painter, option, widget):
         super().paint(painter, option, widget)
         if self.has_border:
             painter.save()
-            pen = QPen(self.border_color, self.border_width)
-            pen.setCosmetic(True)
+            pen = QPen(self.border_color)
+            pen.setWidthF(pt_to_canvas_px(self.border_width))
             painter.setPen(pen)
             painter.setBrush(Qt.NoBrush)
             # Draw border with a nice margin

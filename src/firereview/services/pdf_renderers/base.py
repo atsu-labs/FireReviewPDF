@@ -3,6 +3,11 @@ from typing import Callable, Optional
 import fitz
 from PySide6.QtCore import QPointF
 from PySide6.QtGui import QColor
+from firereview.services.units import (
+    MARKER_CIRCLE_STROKE_PT,
+    MARKER_CROSS_STROKE_PT,
+    compute_marker_size_pt,
+)
 
 
 class PdfRenderContext:
@@ -51,7 +56,7 @@ class PdfRenderContext:
             fill_color_value.blue() / 255.0,
         )
 
-        self.marker_size = max(ann.line_width * 3, 10 * dpi_factor)
+        self.marker_size = compute_marker_size_pt(ann.line_width)
 
     @property
     def page_font(self) -> str:
@@ -91,7 +96,7 @@ class PdfRenderContext:
                 self.marker_size / 2,
                 color=self.color,
                 fill=self.color,
-                width=1 * self.dpi_factor,
+                width=MARKER_CIRCLE_STROKE_PT,
                 stroke_opacity=self.stroke_opacity,
                 fill_opacity=self.stroke_opacity,
             )
@@ -133,7 +138,7 @@ class PdfRenderContext:
                 size,
                 color=self.color,
                 fill=self.color,
-                width=1 * self.dpi_factor,
+                width=MARKER_CIRCLE_STROKE_PT,
                 stroke_opacity=self.stroke_opacity,
                 fill_opacity=self.stroke_opacity,
             )
@@ -142,14 +147,14 @@ class PdfRenderContext:
                 fitz.Point(center.x - size, center.y),
                 fitz.Point(center.x + size, center.y),
                 color=self.color,
-                width=1.5 * self.dpi_factor,
+                width=MARKER_CROSS_STROKE_PT,
                 stroke_opacity=self.stroke_opacity,
             )
             self.page.draw_line(
                 fitz.Point(center.x, center.y - size),
                 fitz.Point(center.x, center.y + size),
                 color=self.color,
-                width=1.5 * self.dpi_factor,
+                width=MARKER_CROSS_STROKE_PT,
                 stroke_opacity=self.stroke_opacity,
             )
         elif marker_type == "x":
@@ -157,14 +162,14 @@ class PdfRenderContext:
                 fitz.Point(center.x - size, center.y - size),
                 fitz.Point(center.x + size, center.y + size),
                 color=self.color,
-                width=1.5 * self.dpi_factor,
+                width=MARKER_CROSS_STROKE_PT,
                 stroke_opacity=self.stroke_opacity,
             )
             self.page.draw_line(
                 fitz.Point(center.x + size, center.y - size),
                 fitz.Point(center.x - size, center.y + size),
                 color=self.color,
-                width=1.5 * self.dpi_factor,
+                width=MARKER_CROSS_STROKE_PT,
                 stroke_opacity=self.stroke_opacity,
             )
 

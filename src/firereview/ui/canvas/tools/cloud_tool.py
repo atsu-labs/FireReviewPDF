@@ -1,5 +1,6 @@
 from PySide6.QtCore import Qt, QPointF
 from PySide6.QtGui import QPen, QColor
+from firereview.services.units import pt_to_canvas_px
 from .base_tool import BaseCanvasTool
 from ..items import CloudItem
 from ..enums import ToolMode
@@ -39,8 +40,8 @@ class CloudTool(BaseCanvasTool):
 
         if not getattr(self.canvas, "temp_cloud", None):
             self.canvas.temp_cloud = CloudItem(pts)
-            pen = QPen(QColor(self.canvas.current_shape_color), self.canvas.current_shape_line_width)
-            pen.setCosmetic(True)
+            pen = QPen(QColor(self.canvas.current_shape_color))
+            pen.setWidthF(pt_to_canvas_px(self.canvas.current_shape_line_width))
             self.canvas.temp_cloud.setPen(pen)
 
             fill_opacity = getattr(self.canvas, "current_fill_opacity", 0)

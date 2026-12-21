@@ -62,7 +62,7 @@ class TextPdfRenderer(BasePdfRenderer):
                 b_color_value.green() / 255.0,
                 b_color_value.blue() / 255.0,
             )
-            b_width = getattr(ann, "border_width", 2) * ctx.dpi_factor
+            b_width = float(getattr(ann, "border_width", 1.0))
 
             num_lines = max(1, len(lines))
             text_w = max(font_obj.text_length(line, fontsize=fontsize) for line in lines) if lines else 0

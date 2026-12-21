@@ -1,6 +1,7 @@
 from PySide6.QtCore import Qt, QPointF
 from PySide6.QtWidgets import QGraphicsPolygonItem
 from PySide6.QtGui import QPen, QColor, QPolygonF
+from firereview.services.units import pt_to_canvas_px
 from .base_tool import BaseCanvasTool
 from ..utils import apply_angle_snap
 from ..enums import ToolMode
@@ -18,8 +19,8 @@ class PolygonTool(BaseCanvasTool):
             
             if not self.canvas.temp_poly:
                 self.canvas.temp_poly = QGraphicsPolygonItem()
-                pen = QPen(QColor(self.canvas.current_shape_color), self.canvas.current_shape_line_width)
-                pen.setCosmetic(True)
+                pen = QPen(QColor(self.canvas.current_shape_color))
+                pen.setWidthF(pt_to_canvas_px(self.canvas.current_shape_line_width))
                 self.canvas.temp_poly.setPen(pen)
                 
                 fill = QColor(self.canvas.current_fill_color) if self.canvas.current_fill_color else QColor(self.canvas.current_shape_color)

@@ -36,7 +36,7 @@ class TestCloudModelAndPersistence:
         assert ann.color == "#ff0000"
         assert ann.fill_color == ""
         assert ann.fill_opacity == 0
-        assert ann.line_width == 2
+        assert ann.line_width == 1.0
         assert ann.stroke_opacity == 100
 
         # Minimal dict without color / fill_opacity should preserve CloudAnnotation defaults
