@@ -597,9 +597,6 @@ class MainWindow(QMainWindow):
         self.shortcut_page_down = QShortcut(QKeySequence("PageDown"), self)
         self.shortcut_page_down.activated.connect(self.go_to_next_page)
 
-        self.shortcut_redo_shift_z = QShortcut(QKeySequence("Ctrl+Shift+Z"), self)
-        self.shortcut_redo_shift_z.activated.connect(self.redo)
-
     def _get_active_canvas_text_editor(self):
         """キャンバス上で現在テキスト編集中の CustomTextItem を返す（編集中でなければ None）"""
         if hasattr(self, "canvas") and hasattr(self.canvas, "get_active_text_editor_item"):
@@ -774,36 +771,21 @@ class MainWindow(QMainWindow):
 
     def keyPressEvent(self, event):
         from PySide6.QtWidgets import QLineEdit, QTextEdit, QPlainTextEdit, QSpinBox, QDoubleSpinBox
-        if event.key() == Qt.Key_Z and event.modifiers() == Qt.ControlModifier:
-            self.undo()
-            event.accept()
-            return
-        if (event.key() == Qt.Key_Y and event.modifiers() == Qt.ControlModifier) or (
-            event.key() == Qt.Key_Z and event.modifiers() == (Qt.ControlModifier | Qt.ShiftModifier)
-        ):
-            self.redo()
-            event.accept()
-            return
-        if event.key() == Qt.Key_C and event.modifiers() == Qt.ControlModifier:
-            self.copy()
-            event.accept()
-            return
-        if event.key() == Qt.Key_X and event.modifiers() == Qt.ControlModifier:
-            self.cut()
-            event.accept()
-            return
-        if event.key() == Qt.Key_V and event.modifiers() == Qt.ControlModifier:
-            self.paste()
-            event.accept()
-            return
-        if event.key() == Qt.Key_O and event.modifiers() == Qt.ControlModifier:
-            self.load_project()
-            event.accept()
-            return
-        if event.key() == Qt.Key_O and event.modifiers() == (Qt.ControlModifier | Qt.ShiftModifier):
-            self.open_pdf()
-            event.accept()
-            return
+        event_seq = QKeySequence(event.keyCombination())
+        shortcut_handlers = (
+            (self.menubar.undo_action, self.undo),
+            (self.menubar.redo_action, self.redo),
+            (self.menubar.copy_action, self.copy),
+            (self.menubar.cut_action, self.cut),
+            (self.menubar.paste_action, self.paste),
+            (self.menubar.load_action, self.load_project),
+            (self.menubar.open_action, self.open_pdf),
+        )
+        for action, handler in shortcut_handlers:
+            if any(sc == event_seq for sc in action.shortcuts()):
+                handler()
+                event.accept()
+                return
 
         focus = QApplication.focusWidget() or self.focusWidget()
         if (
