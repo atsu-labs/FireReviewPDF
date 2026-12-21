@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     FireReviewPDF の Windows 実行ファイル（EXE）ビルドスクリプト
 .DESCRIPTION
