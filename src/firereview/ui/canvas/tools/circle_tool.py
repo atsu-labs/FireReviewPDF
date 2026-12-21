@@ -2,6 +2,7 @@ import math
 from PySide6.QtCore import Qt, QPointF
 from PySide6.QtWidgets import QGraphicsEllipseItem
 from PySide6.QtGui import QPen, QColor
+from firereview.services.units import pt_to_canvas_px
 from .base_tool import BaseCanvasTool
 from ..enums import ToolMode
 
@@ -24,8 +25,8 @@ class CircleTool(BaseCanvasTool):
             cx, cy = self.canvas.drag_start.x(), self.canvas.drag_start.y()
             self.canvas.temp_circle = QGraphicsEllipseItem(cx - radius, cy - radius, radius * 2, radius * 2)
             
-            pen = QPen(QColor(self.canvas.current_shape_color), self.canvas.current_shape_line_width)
-            pen.setCosmetic(True)
+            pen = QPen(QColor(self.canvas.current_shape_color))
+            pen.setWidthF(pt_to_canvas_px(self.canvas.current_shape_line_width))
             self.canvas.temp_circle.setPen(pen)
             
             if self.canvas.current_fill_color:

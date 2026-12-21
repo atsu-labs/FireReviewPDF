@@ -1,6 +1,6 @@
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QLabel, QLineEdit, 
                              QPushButton, QColorDialog, QHBoxLayout, QFontComboBox, 
-                             QSpinBox, QSlider, QFrame, QGridLayout, QPlainTextEdit, QComboBox,
+                             QSpinBox, QDoubleSpinBox, QSlider, QFrame, QGridLayout, QPlainTextEdit, QComboBox,
                              QCheckBox, QScrollArea)
 from PySide6.QtCore import Signal, Qt
 from PySide6.QtGui import QColor, QFont
@@ -212,9 +212,11 @@ class PropertyPanel(QWidget):
         line_layout.setContentsMargins(0, 0, 0, 0)
         line_layout.addWidget(self._create_section_label("線の設定"))
         line_layout.addWidget(QLabel("線の太さ"))
-        self.line_width_spin = QSpinBox()
-        self.line_width_spin.setRange(1, 100)
-        self.line_width_spin.setSuffix(" px")
+        self.line_width_spin = QDoubleSpinBox()
+        self.line_width_spin.setRange(0.5, 50.0)
+        self.line_width_spin.setSingleStep(0.5)
+        self.line_width_spin.setDecimals(1)
+        self.line_width_spin.setSuffix(" pt")
         self.line_width_spin.valueChanged.connect(self._on_line_width_changed)
         line_layout.addWidget(self.line_width_spin)
         self.main_layout.addWidget(self.line_container)
@@ -353,9 +355,11 @@ class PropertyPanel(QWidget):
         # Width spin
         width_layout = QHBoxLayout()
         width_layout.addWidget(QLabel("枠線の太さ:"))
-        self.bl_width_spin = QSpinBox()
-        self.bl_width_spin.setRange(1, 20)
-        self.bl_width_spin.setSuffix(" px")
+        self.bl_width_spin = QDoubleSpinBox()
+        self.bl_width_spin.setRange(0.5, 20.0)
+        self.bl_width_spin.setSingleStep(0.5)
+        self.bl_width_spin.setDecimals(1)
+        self.bl_width_spin.setSuffix(" pt")
         self.bl_width_spin.valueChanged.connect(self._on_border_leader_ui_changed)
         width_layout.addWidget(self.bl_width_spin)
         bl_prop_layout.addLayout(width_layout)

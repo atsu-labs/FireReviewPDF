@@ -27,7 +27,7 @@ class ToolController:
         self.current_fill_color = "#7c4dff"
         self.current_fill_opacity = 30
         self.is_color_linked = True
-        self.current_line_width = 2
+        self.current_line_width = 1.0
         self.current_start_marker = ""
         self.current_end_marker = ""
         self.current_center_marker = ""
@@ -42,7 +42,7 @@ class ToolController:
         self.current_cloud_fill_color = ""
         self.current_cloud_fill_opacity = 0
         self.is_cloud_color_linked = False
-        self.current_cloud_line_width = 2
+        self.current_cloud_line_width = 1.0
 
         # Marker defaults
         self.current_marker_style = "square"
@@ -140,7 +140,7 @@ class ToolController:
         else:
             self.is_color_linked = linked
 
-    def on_options_line_width_changed(self, width: int):
+    def on_options_line_width_changed(self, width: float):
         if self.current_tool_mode == ToolMode.DRAW_CLOUD:
             self.current_cloud_line_width = width
         else:

@@ -14,7 +14,14 @@ from firereview.services.label_geometry import (
     compute_polygon_label_ref_pos,
     compute_polyline_label_ref_pos,
 )
-from firereview.services.units import font_pt_to_pixel_size
+from firereview.services.units import (
+    CANVAS_PX_TO_PT,
+    MARKER_CIRCLE_STROKE_PT,
+    MARKER_CROSS_STROKE_PT,
+    compute_marker_size_pt,
+    font_pt_to_pixel_size,
+    pt_to_canvas_px,
+)
 from .items import CustomTextItem, VertexHandleItem, CloudItem
 from .utils import point_to_segment_distance, apply_angle_snap
 from .enums import ToolMode
@@ -105,7 +112,7 @@ class PDFCanvas(QGraphicsView):
         
         # Shape default properties (used by drawing tools)
         self.current_shape_color = "#7c4dff"
-        self.current_shape_line_width = 2
+        self.current_shape_line_width = 1.0
         self.current_fill_color = ""
         self.current_fill_opacity = 30
         self.continuous_shape = False  # Stay in same tool after completing a shape
@@ -1042,13 +1049,13 @@ class PDFCanvas(QGraphicsView):
 
     # === Annotation rendering API methods ===
 
-    def add_line_annotation(self, p1, p2, text="", color="red", item_id=None, font_family="BIZ UDゴシック", font_size=12, line_width=2, stroke_opacity=100, label_offset=None):
+    def add_line_annotation(self, p1, p2, text="", color="red", item_id=None, font_family="BIZ UDゴシック", font_size=12, line_width=1.0, stroke_opacity=100, label_offset=None):
         line = QGraphicsLineItem(p1.x(), p1.y(), p2.x(), p2.y())
         line.setAcceptHoverEvents(True)
         stroke_c = QColor(color)
         stroke_c.setAlpha(round(stroke_opacity / 100.0 * 255))
-        pen = QPen(stroke_c, line_width)
-        pen.setCosmetic(True)
+        pen = QPen(stroke_c)
+        pen.setWidthF(pt_to_canvas_px(line_width))
         line.setPen(pen)
         if item_id: 
             line.setData(0, item_id)
@@ -1075,7 +1082,7 @@ class PDFCanvas(QGraphicsView):
         if item_id:
             self.annotation_items[item_id] = line
 
-    def add_polyline_annotation(self, points, text="", color="#7c4dff", item_id=None, font_family="BIZ UDゴシック", font_size=12, line_width=2, stroke_opacity=100, start_marker="", end_marker="", label_offset=None):
+    def add_polyline_annotation(self, points, text="", color="#7c4dff", item_id=None, font_family="BIZ UDゴシック", font_size=12, line_width=1.0, stroke_opacity=100, start_marker="", end_marker="", label_offset=None):
         if not points:
             return
         path = QPainterPath()
@@ -1086,8 +1093,8 @@ class PDFCanvas(QGraphicsView):
         item.setAcceptHoverEvents(True)
         stroke_c = QColor(color)
         stroke_c.setAlpha(round(stroke_opacity / 100.0 * 255))
-        pen = QPen(stroke_c, line_width)
-        pen.setCosmetic(True)
+        pen = QPen(stroke_c)
+        pen.setWidthF(pt_to_canvas_px(line_width))
         item.setPen(pen)
         item.setBrush(Qt.NoBrush)
         if item_id:
@@ -1096,13 +1103,15 @@ class PDFCanvas(QGraphicsView):
             interactive = (self.tool_mode == ToolMode.SELECT)
             item.setFlag(QGraphicsItem.ItemIsSelectable, interactive)
             item.setFlag(QGraphicsItem.ItemIsMovable, interactive)
+        item.setData(11, start_marker or "")
+        item.setData(12, end_marker or "")
         self.scene.addItem(item)
 
         if len(points) >= 2:
             if start_marker:
-                self._draw_endpoint_marker(item, points[0], points[1], start_marker, color)
+                self._draw_endpoint_marker(item, points[0], points[1], start_marker, color, line_width=line_width)
             if end_marker:
-                self._draw_endpoint_marker(item, points[-1], points[-2], end_marker, color)
+                self._draw_endpoint_marker(item, points[-1], points[-2], end_marker, color, line_width=line_width)
 
         if text:
             offset = QPointF(label_offset[0], label_offset[1]) if label_offset else QPointF(0, 0)
@@ -1122,13 +1131,13 @@ class PDFCanvas(QGraphicsView):
         if item_id:
             self.annotation_items[item_id] = item
 
-    def add_polygon_annotation(self, points, text="", color="blue", item_id=None, font_family="BIZ UDゴシック", font_size=12, line_width=2, stroke_opacity=100, fill_opacity=30, fill_color="", label_offset=None):
+    def add_polygon_annotation(self, points, text="", color="blue", item_id=None, font_family="BIZ UDゴシック", font_size=12, line_width=1.0, stroke_opacity=100, fill_opacity=30, fill_color="", label_offset=None):
         poly = QGraphicsPolygonItem(QPolygonF(points))
         poly.setAcceptHoverEvents(True)
         stroke_c = QColor(color)
         stroke_c.setAlpha(round(stroke_opacity / 100.0 * 255))
-        pen = QPen(stroke_c, line_width)
-        pen.setCosmetic(True)
+        pen = QPen(stroke_c)
+        pen.setWidthF(pt_to_canvas_px(line_width))
         poly.setPen(pen)
         if fill_opacity == 0:
             poly.setBrush(Qt.NoBrush)
@@ -1165,15 +1174,15 @@ class PDFCanvas(QGraphicsView):
         if item_id:
             self.annotation_items[item_id] = poly
 
-    def add_cloud_annotation(self, points, color="#ff0000", item_id=None, line_width=2, stroke_opacity=100, fill_opacity=0, fill_color=""):
+    def add_cloud_annotation(self, points, color="#ff0000", item_id=None, line_width=1.0, stroke_opacity=100, fill_opacity=0, fill_color=""):
         if not points or len(points) < 3:
             return
         cloud = CloudItem(points)
         cloud.setAcceptHoverEvents(True)
         stroke_c = QColor(color)
         stroke_c.setAlpha(round(stroke_opacity / 100.0 * 255))
-        pen = QPen(stroke_c, line_width)
-        pen.setCosmetic(True)
+        pen = QPen(stroke_c)
+        pen.setWidthF(pt_to_canvas_px(line_width))
         cloud.setPen(pen)
         if fill_opacity == 0:
             cloud.setBrush(Qt.NoBrush)
@@ -1192,13 +1201,13 @@ class PDFCanvas(QGraphicsView):
             self.annotation_items[item_id] = cloud
 
 
-    def add_circle_annotation(self, center, radius_px, text="", color="green", item_id=None, font_family="BIZ UDゴシック", font_size=12, line_width=2, stroke_opacity=100, fill_opacity=30, fill_color="", center_marker="", label_offset=None):
+    def add_circle_annotation(self, center, radius_px, text="", color="green", item_id=None, font_family="BIZ UDゴシック", font_size=12, line_width=1.0, stroke_opacity=100, fill_opacity=30, fill_color="", center_marker="", label_offset=None):
         circle = QGraphicsEllipseItem(center.x() - radius_px, center.y() - radius_px, radius_px * 2, radius_px * 2)
         circle.setAcceptHoverEvents(True)
         stroke_c = QColor(color)
         stroke_c.setAlpha(round(stroke_opacity / 100.0 * 255))
-        pen = QPen(stroke_c, line_width)
-        pen.setCosmetic(True)
+        pen = QPen(stroke_c)
+        pen.setWidthF(pt_to_canvas_px(line_width))
         circle.setPen(pen)
         if fill_opacity == 0:
             circle.setBrush(Qt.NoBrush)
@@ -1212,11 +1221,12 @@ class PDFCanvas(QGraphicsView):
             interactive = (self.tool_mode == ToolMode.SELECT)
             circle.setFlag(QGraphicsItem.ItemIsSelectable, interactive)
             circle.setFlag(QGraphicsItem.ItemIsMovable, interactive)
+        circle.setData(10, center_marker or "")
         self.scene.addItem(circle)
 
         if center_marker:
             cx, cy = center.x(), center.y()
-            self._draw_center_marker(circle, cx, cy, center_marker, color)
+            self._draw_center_marker(circle, cx, cy, center_marker, color, line_width=line_width)
         
         offset = QPointF(label_offset[0], label_offset[1]) if label_offset else QPointF(0, 0)
         ref_pos = self._get_shape_ref_pos(circle)
@@ -1235,7 +1245,7 @@ class PDFCanvas(QGraphicsView):
         if item_id:
             self.annotation_items[item_id] = circle
 
-    def add_arc_annotation(self, center, radius_px, drag_angle, arc_span, text="", color="green", item_id=None, font_family="BIZ UDゴシック", font_size=12, line_width=2, stroke_opacity=100, center_marker="", show_radial_line=False, label_offset=None):
+    def add_arc_annotation(self, center, radius_px, drag_angle, arc_span, text="", color="green", item_id=None, font_family="BIZ UDゴシック", font_size=12, line_width=1.0, stroke_opacity=100, center_marker="", show_radial_line=False, label_offset=None):
         path = QPainterPath()
         rect = QRectF(center.x() - radius_px, center.y() - radius_px, radius_px * 2, radius_px * 2)
         start_angle = -drag_angle - arc_span / 2.0
@@ -1253,8 +1263,8 @@ class PDFCanvas(QGraphicsView):
         item.setAcceptHoverEvents(True)
         stroke_c = QColor(color)
         stroke_c.setAlpha(round(stroke_opacity / 100.0 * 255))
-        pen = QPen(stroke_c, line_width)
-        pen.setCosmetic(True)
+        pen = QPen(stroke_c)
+        pen.setWidthF(pt_to_canvas_px(line_width))
         item.setPen(pen)
         item.setBrush(Qt.NoBrush)
         
@@ -1276,7 +1286,7 @@ class PDFCanvas(QGraphicsView):
         
         if center_marker:
             cx, cy = center.x(), center.y()
-            self._draw_center_marker(item, cx, cy, center_marker, color)
+            self._draw_center_marker(item, cx, cy, center_marker, color, line_width=line_width)
             
         offset = QPointF(label_offset[0], label_offset[1]) if label_offset else QPointF(0, 0)
         ref_pos = self._get_shape_ref_pos(item) if item_id else None
@@ -1298,49 +1308,51 @@ class PDFCanvas(QGraphicsView):
         if item_id:
             self.annotation_items[item_id] = item
 
-    def _draw_center_marker(self, parent, cx, cy, marker_type, color, size=10):
+    def _draw_center_marker(self, parent, cx, cy, marker_type, color, size=None, line_width=1.0):
+        marker_size_px = size if size is not None else pt_to_canvas_px(compute_marker_size_pt(line_width))
         if marker_type == "circle":
-            s = size / 2
-            item = QGraphicsEllipseItem(cx - s, cy - s, size, size, parent)
-            pen = QPen(QColor(color), 1.5)
-            pen.setCosmetic(True)
+            s = marker_size_px / 2
+            item = QGraphicsEllipseItem(cx - s, cy - s, marker_size_px, marker_size_px, parent)
+            pen = QPen(QColor(color))
+            pen.setWidthF(pt_to_canvas_px(MARKER_CIRCLE_STROKE_PT))
             item.setPen(pen)
             item.setBrush(QColor(color))
             item.setData(2, "marker")
         elif marker_type == "cross":
-            s = size / 2
+            s = marker_size_px / 2
             path = QPainterPath()
             path.moveTo(cx - s, cy)
             path.lineTo(cx + s, cy)
             path.moveTo(cx, cy - s)
             path.lineTo(cx, cy + s)
             item = QGraphicsPathItem(path, parent)
-            pen = QPen(QColor(color), 2)
-            pen.setCosmetic(True)
+            pen = QPen(QColor(color))
+            pen.setWidthF(pt_to_canvas_px(MARKER_CROSS_STROKE_PT))
             item.setPen(pen)
             item.setData(2, "marker")
         elif marker_type == "x":
-            s = size / 2
+            s = marker_size_px / 2
             path = QPainterPath()
             path.moveTo(cx - s, cy - s)
             path.lineTo(cx + s, cy + s)
             path.moveTo(cx + s, cy - s)
             path.lineTo(cx - s, cy + s)
             item = QGraphicsPathItem(path, parent)
-            pen = QPen(QColor(color), 2)
-            pen.setCosmetic(True)
+            pen = QPen(QColor(color))
+            pen.setWidthF(pt_to_canvas_px(MARKER_CROSS_STROKE_PT))
             item.setPen(pen)
             item.setData(2, "marker")
         else:
             return
 
-    def _draw_endpoint_marker(self, parent, point, neighbor, marker_type, color, size=10):
+    def _draw_endpoint_marker(self, parent, point, neighbor, marker_type, color, size=None, line_width=1.0):
+        marker_size_px = size if size is not None else pt_to_canvas_px(compute_marker_size_pt(line_width))
         px, py = point.x(), point.y()
         if marker_type == "circle":
-            s = size / 2
-            item = QGraphicsEllipseItem(px - s, py - s, size, size, parent)
-            pen = QPen(QColor(color), 1.5)
-            pen.setCosmetic(True)
+            s = marker_size_px / 2
+            item = QGraphicsEllipseItem(px - s, py - s, marker_size_px, marker_size_px, parent)
+            pen = QPen(QColor(color))
+            pen.setWidthF(pt_to_canvas_px(MARKER_CIRCLE_STROKE_PT))
             item.setPen(pen)
             item.setBrush(QColor(color))
             item.setData(2, "marker")
@@ -1353,24 +1365,23 @@ class PDFCanvas(QGraphicsView):
             dx /= length
             dy /= length
             perp_x, perp_y = -dy, dx
-            bx = px - dx * size
-            by = py - dy * size
-            wing1 = QPointF(bx + perp_x * size * 0.45, by + perp_y * size * 0.45)
-            wing2 = QPointF(bx - perp_x * size * 0.45, by - perp_y * size * 0.45)
+            bx = px - dx * marker_size_px
+            by = py - dy * marker_size_px
+            wing1 = QPointF(bx + perp_x * marker_size_px * 0.45, by + perp_y * marker_size_px * 0.45)
+            wing2 = QPointF(bx - perp_x * marker_size_px * 0.45, by - perp_y * marker_size_px * 0.45)
             path = QPainterPath()
             path.moveTo(wing1)
             path.lineTo(QPointF(px, py))
             path.lineTo(wing2)
             path.closeSubpath()
             item = QGraphicsPathItem(path, parent)
-            pen = QPen(QColor(color), 1)
-            pen.setCosmetic(True)
+            pen = QPen(Qt.NoPen)
             item.setPen(pen)
             item.setBrush(QColor(color))
             item.setData(2, "marker")
 
     def add_text_annotation(self, pos, text, color="black", item_id=None, font_family="BIZ UDゴシック", font_size=12, stroke_opacity=100,
-                            has_border=False, border_color="#ff0000", border_width=2, has_leader=False, leader_end_point=None):
+                            has_border=False, border_color="#ff0000", border_width=1.0, has_leader=False, leader_end_point=None):
         txt_item = self._add_text_item(text, pos.x(), pos.y(), color, font_family, font_size)
         if txt_item:
             txt_item.setOpacity(stroke_opacity / 100.0)
@@ -1546,7 +1557,7 @@ class PDFCanvas(QGraphicsView):
                         new_pen_c = QColor(base_rgb.red(), base_rgb.green(), base_rgb.blue(), new_alpha)
                         pen.setColor(new_pen_c)
                         if "line_width" in attrs:
-                            pen.setWidth(attrs["line_width"])
+                            pen.setWidthF(pt_to_canvas_px(attrs["line_width"]))
                         item.setPen(pen)
 
                         if "color" in attrs and isinstance(item, (QGraphicsPolygonItem, CloudItem)) and "fill_color" not in attrs:
@@ -1580,32 +1591,51 @@ class PDFCanvas(QGraphicsView):
                             pen_c = item.pen().color()
                             item.setBrush(QColor(pen_c.red(), pen_c.green(), pen_c.blue(), fill_alpha))
 
-                has_marker_change = any(k in attrs for k in ("center_marker", "start_marker", "end_marker"))
+                has_marker_change = any(k in attrs for k in ("center_marker", "start_marker", "end_marker", "line_width"))
                 if has_marker_change:
-                    for child in list(item.childItems()):
-                        if child.data(2) == "marker":
-                            child.setParentItem(None)
-                            self.scene.removeItem(child)
-                    color_str = item.pen().color().name() if hasattr(item, 'pen') else "#7c4dff"
-                    if isinstance(item, QGraphicsEllipseItem) and "center_marker" in attrs:
-                        r = item.rect()
-                        cx, cy = r.center().x(), r.center().y()
-                        self._draw_center_marker(item, cx, cy, attrs["center_marker"], color_str)
-                    elif isinstance(item, QGraphicsPathItem) and item.data(4) == "arc" and "center_marker" in attrs:
-                        center = item.data(5)
-                        self._draw_center_marker(item, center.x(), center.y(), attrs["center_marker"], color_str)
+                    if isinstance(item, QGraphicsEllipseItem) or (isinstance(item, QGraphicsPathItem) and item.data(4) == "arc"):
+                        if "center_marker" in attrs:
+                            item.setData(10, attrs["center_marker"] or "")
+                        center_marker_type = attrs["center_marker"] if "center_marker" in attrs else (item.data(10) or "")
+                        for child in list(item.childItems()):
+                            if child.data(2) == "marker":
+                                child.setParentItem(None)
+                                self.scene.removeItem(child)
+                        if center_marker_type:
+                            color_str = item.pen().color().name() if hasattr(item, 'pen') else "#7c4dff"
+                            current_lw_pt = item.pen().widthF() * CANVAS_PX_TO_PT if hasattr(item, 'pen') else 1.0
+                            if isinstance(item, QGraphicsEllipseItem):
+                                r = item.rect()
+                                cx, cy = r.center().x(), r.center().y()
+                                self._draw_center_marker(item, cx, cy, center_marker_type, color_str, line_width=current_lw_pt)
+                            else:
+                                center = item.data(5)
+                                self._draw_center_marker(item, center.x(), center.y(), center_marker_type, color_str, line_width=current_lw_pt)
                     elif isinstance(item, QGraphicsPathItem) and item.data(4) != "arc" and not isinstance(item, CloudItem):
-                        path = item.path()
-                        n = path.elementCount()
-                        if n >= 2:
-                            e0 = path.elementAt(0)
-                            e1 = path.elementAt(1)
-                            en = path.elementAt(n - 1)
-                            en1 = path.elementAt(n - 2)
-                            if "start_marker" in attrs and attrs["start_marker"]:
-                                self._draw_endpoint_marker(item, QPointF(e0.x, e0.y), QPointF(e1.x, e1.y), attrs["start_marker"], color_str)
-                            if "end_marker" in attrs and attrs["end_marker"]:
-                                self._draw_endpoint_marker(item, QPointF(en.x, en.y), QPointF(en1.x, en1.y), attrs["end_marker"], color_str)
+                        if "start_marker" in attrs:
+                            item.setData(11, attrs["start_marker"] or "")
+                        if "end_marker" in attrs:
+                            item.setData(12, attrs["end_marker"] or "")
+                        start_marker_type = attrs["start_marker"] if "start_marker" in attrs else (item.data(11) or "")
+                        end_marker_type = attrs["end_marker"] if "end_marker" in attrs else (item.data(12) or "")
+                        for child in list(item.childItems()):
+                            if child.data(2) == "marker":
+                                child.setParentItem(None)
+                                self.scene.removeItem(child)
+                        if start_marker_type or end_marker_type:
+                            color_str = item.pen().color().name() if hasattr(item, 'pen') else "#7c4dff"
+                            current_lw_pt = item.pen().widthF() * CANVAS_PX_TO_PT if hasattr(item, 'pen') else 1.0
+                            path = item.path()
+                            n = path.elementCount()
+                            if n >= 2:
+                                e0 = path.elementAt(0)
+                                e1 = path.elementAt(1)
+                                en = path.elementAt(n - 1)
+                                en1 = path.elementAt(n - 2)
+                                if start_marker_type:
+                                    self._draw_endpoint_marker(item, QPointF(e0.x, e0.y), QPointF(e1.x, e1.y), start_marker_type, color_str, line_width=current_lw_pt)
+                                if end_marker_type:
+                                    self._draw_endpoint_marker(item, QPointF(en.x, en.y), QPointF(en1.x, en1.y), end_marker_type, color_str, line_width=current_lw_pt)
 
                 text_items = [item] if isinstance(item, QGraphicsTextItem) else [child for child in item.childItems() if isinstance(child, QGraphicsTextItem)]
 

@@ -2,6 +2,7 @@ import math
 from PySide6.QtCore import Qt, QPointF, QRectF
 from PySide6.QtWidgets import QGraphicsPathItem
 from PySide6.QtGui import QPen, QColor, QPainterPath
+from firereview.services.units import pt_to_canvas_px
 from .base_tool import BaseCanvasTool
 from ..enums import ToolMode
 
@@ -43,8 +44,8 @@ class ArcTool(BaseCanvasTool):
                 self.canvas.temp_arc.setPath(path)
             else:
                 self.canvas.temp_arc = QGraphicsPathItem(path)
-                pen = QPen(QColor(self.canvas.current_shape_color), self.canvas.current_shape_line_width)
-                pen.setCosmetic(True)
+                pen = QPen(QColor(self.canvas.current_shape_color))
+                pen.setWidthF(pt_to_canvas_px(self.canvas.current_shape_line_width))
                 self.canvas.temp_arc.setPen(pen)
                 self.canvas.temp_arc.setBrush(Qt.NoBrush)
                 scene.addItem(self.canvas.temp_arc)

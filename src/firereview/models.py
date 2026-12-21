@@ -119,7 +119,7 @@ class BaseAnnotation:
     end_marker: str = ""
     has_border: bool = False
     border_color: str = "#ff0000"
-    border_width: int = 2
+    border_width: float = 1.0
     has_leader: bool = False
     marker_style: str = "square"
     drag_angle: float = 0.0
@@ -135,7 +135,7 @@ class BaseAnnotation:
         self.text = ""
         self.font_family = "BIZ UDゴシック"
         self.font_size = 12
-        self.line_width = 2
+        self.line_width = 1.0
         self.stroke_opacity = 100
         self.fill_opacity = 30
         self.real_value = 0.0
@@ -170,7 +170,7 @@ class BaseAnnotation:
             "end_marker": getattr(self, "end_marker", ""),
             "has_border": getattr(self, "has_border", False),
             "border_color": getattr(self, "border_color", "#ff0000"),
-            "border_width": getattr(self, "border_width", 2),
+            "border_width": getattr(self, "border_width", 1.0),
             "has_leader": getattr(self, "has_leader", False),
             "page_num": self.page_num,
             "marker_style": getattr(self, "marker_style", "square"),
@@ -190,7 +190,7 @@ class BaseAnnotation:
         self.text = data.get("text", "")
         self.font_family = data.get("font_family", "BIZ UDゴシック")
         self.font_size = data.get("font_size", 12)
-        self.line_width = data.get("line_width", 2)
+        self.line_width = float(data.get("line_width", 1.0))
         _legacy_opacity = data.get("opacity", 100)  # backward compat
         self.stroke_opacity = data.get("stroke_opacity", _legacy_opacity)
         self.fill_opacity = data.get("fill_opacity", self.fill_opacity)
@@ -205,7 +205,8 @@ class BaseAnnotation:
             "marker_style", "drag_angle", "arc_span", "show_radial_line"
         ]:
             if attr in data:
-                setattr(self, attr, data[attr])
+                val = float(data[attr]) if attr == "border_width" else data[attr]
+                setattr(self, attr, val)
 
     @classmethod
     def from_dict(cls, data: dict):
@@ -306,7 +307,7 @@ class TextAnnotation(Annotation):
         super().__init__(type_name)
         self.has_border: bool = False
         self.border_color: str = "#ff0000"
-        self.border_width: int = 2
+        self.border_width: float = 1.0
         self.has_leader: bool = False
 
 
