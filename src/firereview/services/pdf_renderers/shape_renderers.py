@@ -31,7 +31,7 @@ class LinePdfRenderer(BasePdfRenderer):
             offset_pt = fitz.Point(offset[0] * ctx.dpi_factor, offset[1] * ctx.dpi_factor) * ctx.rot_matrix
             mid_x, mid_y = compute_line_label_ref_pos(p1.x, p1.y, p2.x, p2.y)
             mid = fitz.Point(mid_x, mid_y) + offset_pt
-            fontsize = ann.font_size * ctx.dpi_factor
+            fontsize = float(ann.font_size)
             dy = ctx.get_baseline_shift(ann.font_size)
             dy_pt = fitz.Point(0, dy) * ctx.rot_matrix
             ctx.page.insert_text(
@@ -73,7 +73,7 @@ class PolylinePdfRenderer(BasePdfRenderer):
             offset_pt = fitz.Point(offset[0] * ctx.dpi_factor, offset[1] * ctx.dpi_factor) * ctx.rot_matrix
             ref_offset_pt = fitz.Point(0, POLYLINE_LABEL_Y_OFFSET * ctx.dpi_factor) * ctx.rot_matrix
             ref_pos = pts[-1] + ref_offset_pt + offset_pt
-            fontsize = ann.font_size * ctx.dpi_factor
+            fontsize = float(ann.font_size)
             dy = ctx.get_baseline_shift(ann.font_size)
             dy_pt = fitz.Point(0, dy) * ctx.rot_matrix
             ctx.page.insert_text(
@@ -111,7 +111,7 @@ class PolygonPdfRenderer(BasePdfRenderer):
                 return
             avg_x = ref_xy[0] + offset_pt.x
             avg_y = ref_xy[1] + offset_pt.y
-            fontsize = ann.font_size * ctx.dpi_factor
+            fontsize = float(ann.font_size)
             dy = ctx.get_baseline_shift(ann.font_size)
             dy_pt = fitz.Point(0, dy) * ctx.rot_matrix
             ctx.page.insert_text(
@@ -160,7 +160,7 @@ class CirclePdfRenderer(BasePdfRenderer):
         if ann.text and ann.text.strip():
             offset = getattr(ann, "label_offset", None) or [0.0, 0.0]
             offset_pt = fitz.Point(offset[0] * ctx.dpi_factor, offset[1] * ctx.dpi_factor) * ctx.rot_matrix
-            fontsize = ann.font_size * ctx.dpi_factor
+            fontsize = float(ann.font_size)
             dy = ctx.get_baseline_shift(ann.font_size)
             dy_pt = fitz.Point(0, dy) * ctx.rot_matrix
             text_rel_pt = fitz.Point(0, -radius + CIRCLE_LABEL_Y_OFFSET * ctx.dpi_factor) * ctx.rot_matrix
@@ -247,7 +247,7 @@ class ArcPdfRenderer(BasePdfRenderer):
                 radial_offset=ARC_LABEL_RADIAL_OFFSET * ctx.dpi_factor,
             )
             ref_pos = fitz.Point(ref_x, ref_y)
-            fontsize = ann.font_size * ctx.dpi_factor
+            fontsize = float(ann.font_size)
             dy = ctx.get_baseline_shift(ann.font_size)
             dy_pt = fitz.Point(0, dy) * ctx.rot_matrix
             ctx.page.insert_text(

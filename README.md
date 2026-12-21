@@ -249,7 +249,8 @@ FireReviewPDF/
 │       │   │   ├── text_renderer.py   # テキスト・引出線描画
 │       │   │   ├── marker_renderer.py # マーカー描画
 │       │   │   └── legend_renderer.py # 凡例描画
-│       │   └── project_store.py# ZIP(.frpdf)形式による背景PDF同梱プロジェクトのセーブ＆ロード
+│       │   ├── project_store.py# ZIP(.frpdf)形式による背景PDF同梱プロジェクトのセーブ＆ロード
+│       │   └── units.py        # PDF実ポイント(pt)と150 DPIキャンバス座標(px)の変換定数・ヘルパー
 │       └── ui/                 # UIコンポーネント・キャンバス描画層
 │           ├── __init__.py
 │           ├── preferences_dialog.py # 全般（単位）・キャリブレーション・関連付け統合設定ダイアログ
@@ -317,6 +318,7 @@ FireReviewPDF/
     ├── test_issue_97_rectangle_tool.py
     ├── test_issue_101_inplace_text_undo_redo.py
     ├── test_issue_102_inplace_text_escape.py
+    ├── test_issue_110_font_size_pt.py
     ├── test_issue_112_label_position.py
     ├── test_issue_113_active_edit_mode.py
     ├── test_issue_114_property_panel_label_edit.py

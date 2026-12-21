@@ -11,6 +11,7 @@ from firereview.services.pdf_renderers.text_renderer import TextPdfRenderer
 from firereview.services.pdf_renderers.shape_renderers import CirclePdfRenderer
 from firereview.services.pdf_renderers.fonts import get_font_object
 from firereview.services.pdf_exporter import export_pdf_document
+from firereview.services.units import font_pt_to_pixel_size
 
 
 def test_custom_text_item_document_margin_is_zero(qtbot):
@@ -20,7 +21,7 @@ def test_custom_text_item_document_margin_is_zero(qtbot):
 
 
 def test_canvas_view_font_pixel_size(qtbot):
-    """_add_text_itemおよびインライン編集テキストでpixelSizeが指定されていることを検証"""
+    """_add_text_itemおよびインライン編集テキストで実pt→150DPI pixelSize換算が適用されていることを検証"""
     view = PDFCanvas()
     qtbot.addWidget(view)
 
@@ -28,18 +29,18 @@ def test_canvas_view_font_pixel_size(qtbot):
     item = view._add_text_item("テスト", 100, 200, "#000000", font_size=16)
     assert item is not None
     font = item.font()
-    assert font.pixelSize() == 16
+    assert font.pixelSize() == font_pt_to_pixel_size(16)
 
     # インライン編集アイテム
     view.current_text_size = 20
     view._start_inline_text_editing(QPointF(50, 50))
     assert view.editing_text_item is not None
     editing_font = view.editing_text_item.font()
-    assert editing_font.pixelSize() == 20
+    assert editing_font.pixelSize() == font_pt_to_pixel_size(20)
 
 
 def test_baseline_shift_calculation():
-    """get_baseline_shiftが固定4px余白を含まずフォントのascenderに基づく計算になっていることを検証"""
+    """get_baseline_shiftが実pt基準かつ固定4px余白を含まずフォントのascenderに基づく計算になっていることを検証"""
     doc = fitz.open()
     page = doc.new_page()
     model = DrawingModel()
@@ -60,7 +61,7 @@ def test_baseline_shift_calculation():
 
     shift = ctx.get_baseline_shift(12, page_font="helv")
     font_obj = get_font_object("helv")
-    expected_shift = 12 * dpi_factor * font_obj.ascender
+    expected_shift = 12 * font_obj.ascender
     assert pytest.approx(shift, rel=1e-4) == expected_shift
     doc.close()
 
@@ -161,22 +162,22 @@ def test_alphanumeric_text_uses_biz_ud_gothic():
     font_size = 14
     dpi_factor = 72.0 / 150.0
     font_qt = QFont("BIZ UDゴシック")
-    font_qt.setPixelSize(font_size)
+    font_qt.setPixelSize(font_pt_to_pixel_size(font_size))
     fm = QFontMetrics(font_qt)
     qt_w = fm.horizontalAdvance("R=15m")
 
     font_pdf = get_font_object("bizudgothic")
-    pdf_w = font_pdf.text_length("R=15m", fontsize=font_size * dpi_factor) / dpi_factor
+    pdf_w = font_pdf.text_length("R=15m", fontsize=float(font_size)) / dpi_factor
 
     assert pytest.approx(qt_w, abs=1.0) == pdf_w
     doc.close()
 
 
 def test_update_item_properties_uses_pixel_size(qtbot):
-    """update_item_propertiesでfont_sizeが更新された際、pixelSizeが正しく適用されることを検証"""
+    """update_item_propertiesでfont_sizeが更新された際、実pt→150DPI pixelSizeが正しく適用されることを検証"""
     view = PDFCanvas()
     qtbot.addWidget(view)
     item = view._add_text_item("テスト", 0, 0, "#000000", font_size=12)
     view.update_item_properties(item.data(0), {"font_size": 18})
-    assert item.font().pixelSize() == 18
+    assert item.font().pixelSize() == font_pt_to_pixel_size(18)
 

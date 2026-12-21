@@ -81,7 +81,7 @@ class PdfRenderContext:
             ascender = font_obj.ascender
         except Exception:
             ascender = 0.88
-        return font_size * self.dpi_factor * ascender
+        return font_size * ascender
 
     def draw_endpoint_marker(self, point: fitz.Point, neighbor: fitz.Point, marker_type: str):
         """線の端点マーカー（円または矢印）を描画します"""
