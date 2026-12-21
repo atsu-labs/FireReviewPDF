@@ -1971,7 +1971,6 @@ class PDFCanvas(QGraphicsView):
 
     def _show_multi_object_context_menu(self, global_pos, item_ids):
         menu = QMenu(self)
-        menu.setStyleSheet("QMenu { background-color: #1e1e2f; color: white; border: 1px solid #333344; } QMenu::item:selected { background-color: #7c4dff; }")
         ids_copy = list(item_ids)
         copy_action = QAction(f"📋 選択した {len(ids_copy)} 件をコピー", self)
         copy_action.triggered.connect(lambda _checked=False, ids=ids_copy: self.request_copy.emit(ids))
@@ -1990,7 +1989,6 @@ class PDFCanvas(QGraphicsView):
 
     def _show_object_context_menu(self, global_pos, item_id):
         menu = QMenu(self)
-        menu.setStyleSheet("QMenu { background-color: #1e1e2f; color: white; border: 1px solid #333344; } QMenu::item:selected { background-color: #7c4dff; }")
         if not self.active_edit_mode and not self.editing_label_item_id:
             copy_action = QAction("📋 コピー", self)
             copy_action.triggered.connect(lambda _checked=False, iid=item_id: self.request_copy.emit([iid]))
@@ -2019,11 +2017,6 @@ class PDFCanvas(QGraphicsView):
 
     def _show_canvas_context_menu(self, global_pos, scene_pos):
         menu = QMenu(self)
-        menu.setStyleSheet(
-            "QMenu { background-color: #1e1e2f; color: white; border: 1px solid #333344; } "
-            "QMenu::item:selected { background-color: #7c4dff; } "
-            "QMenu::item:disabled { color: #666677; }"
-        )
         if self._can_paste_provider is not None:
             can_paste = bool(self._can_paste_provider())
         else:
@@ -2042,7 +2035,6 @@ class PDFCanvas(QGraphicsView):
 
     def _show_vertex_context_menu(self, global_pos, handle_item):
         menu = QMenu(self)
-        menu.setStyleSheet("QMenu { background-color: #1e1e2f; color: white; border: 1px solid #333344; } QMenu::item:selected { background-color: #7c4dff; }")
         points = self._get_item_points(handle_item.parent_item)
         is_polygon = isinstance(handle_item.parent_item, (QGraphicsPolygonItem, CloudItem))
         min_pts = 3 if is_polygon else 2
@@ -2055,7 +2047,6 @@ class PDFCanvas(QGraphicsView):
 
     def _show_edge_context_menu(self, global_pos, item, insert_idx, proj_point):
         menu = QMenu(self)
-        menu.setStyleSheet("QMenu { background-color: #1e1e2f; color: white; border: 1px solid #333344; } QMenu::item:selected { background-color: #7c4dff; }")
         add_action = QAction("➕ 頂点を追加", self)
         def do_add():
             pts = self._get_item_points(item)
@@ -2069,7 +2060,6 @@ class PDFCanvas(QGraphicsView):
 
     def _show_edit_exit_context_menu(self, global_pos):
         menu = QMenu(self)
-        menu.setStyleSheet("QMenu { background-color: #1e1e2f; color: white; border: 1px solid #333344; } QMenu::item:selected { background-color: #7c4dff; }")
         exit_action = QAction("✅ 編集を終了", self)
         exit_action.triggered.connect(self.end_node_editing)
         menu.addAction(exit_action)
