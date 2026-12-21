@@ -129,7 +129,8 @@ class TestIssue110FontSizePt:
 
         canvas = PDFCanvas()
         item = canvas._add_text_item("テスト", 10, 20, "#000000", font_size=12)
+        item.setData(0, "txt-1")
         assert item.font().pixelSize() == 25
 
-        canvas.update_item_properties(item.data(0), {"font_size": 10})
+        canvas.update_item_properties("txt-1", {"font_size": 10})
         assert item.font().pixelSize() == 21
