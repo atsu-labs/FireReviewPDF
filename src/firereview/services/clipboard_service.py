@@ -293,14 +293,16 @@ class ClipboardService:
             return QRectF(pos.x() - 14.0, pos.y() - 14.0, 28.0, 28.0)
 
         if ann_type == "text":
+            from firereview.services.units import font_pt_to_pixel_size
             pos = pts[0]
             font_size = max(1, int(getattr(ann, "font_size", 12) or 12))
+            font_px = font_pt_to_pixel_size(font_size)
             font = QFont("BIZ UDゴシック")
-            font.setPixelSize(font_size)
+            font.setPixelSize(font_px)
             metrics = QFontMetricsF(font)
             lines = (getattr(ann, "text", "") or "").splitlines() or [""]
             width = max([metrics.horizontalAdvance(line) for line in lines] + [10.0])
-            height = max(float(font_size), metrics.height() * len(lines))
+            height = max(float(font_px), metrics.height() * len(lines))
             rects = [QRectF(pos.x(), pos.y(), width, height)]
             if getattr(ann, "has_leader", False) and len(pts) >= 2:
                 lp = pts[1]

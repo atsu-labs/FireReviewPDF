@@ -206,6 +206,7 @@ class ToolOptionsBar(QFrame):
         text_layout.addWidget(QLabel("サイズ:"))
         self.tool_font_size_spin = QSpinBox()
         self.tool_font_size_spin.setRange(1, 200)
+        self.tool_font_size_spin.setSuffix(" pt")
         self.tool_font_size_spin.setValue(self.current_text_size)
         self.tool_font_size_spin.valueChanged.connect(self._on_font_size_changed)
         text_layout.addWidget(self.tool_font_size_spin)

@@ -21,7 +21,7 @@ class TextPdfRenderer(BasePdfRenderer):
             return
 
         pos = ctx.to_pdf_pt(ann.points[0])
-        fontsize = ann.font_size * ctx.dpi_factor
+        fontsize = float(ann.font_size)
         lines = raw_text.split('\n')
 
         if has_visible_text:

@@ -14,6 +14,7 @@ from firereview.services.label_geometry import (
     compute_polygon_label_ref_pos,
     compute_polyline_label_ref_pos,
 )
+from firereview.services.units import font_pt_to_pixel_size
 from .items import CustomTextItem, VertexHandleItem, CloudItem
 from .utils import point_to_segment_distance, apply_angle_snap
 from .enums import ToolMode
@@ -1012,7 +1013,7 @@ class PDFCanvas(QGraphicsView):
         self.editing_text_item.setZValue(100)  # マーカー(50)・凡例(40)より前面に表示 (#93)
         self.editing_text_item.setDefaultTextColor(QColor(self.current_text_color))
         font = QFont(self.current_text_font)
-        font.setPixelSize(self.current_text_size)
+        font.setPixelSize(font_pt_to_pixel_size(self.current_text_size))
         self.editing_text_item.setFont(font)
         
         self.scene.addItem(self.editing_text_item)
@@ -1425,7 +1426,7 @@ class PDFCanvas(QGraphicsView):
             font_size = 12
         # フォントファミリーを「BIZ UDゴシック」に完全強制一本化します
         font = QFont("BIZ UDゴシック")
-        font.setPixelSize(font_size)
+        font.setPixelSize(font_pt_to_pixel_size(font_size))
         text_item.setFont(font)
         
         text_item.setPos(x, y)
@@ -1615,7 +1616,7 @@ class PDFCanvas(QGraphicsView):
                     if "font_size" in attrs:
                         fs = attrs["font_size"]
                         if fs > 0:
-                            font.setPixelSize(fs)
+                            font.setPixelSize(font_pt_to_pixel_size(fs))
                     txt.setFont(font)
 
                     if "text" in attrs:
