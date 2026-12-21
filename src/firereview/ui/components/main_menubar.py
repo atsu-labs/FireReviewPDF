@@ -41,10 +41,10 @@ class MainMenuBar(QMenuBar):
     def _setup_menus(self):
         self.file_menu = self.addMenu("ファイル")
 
-        load_action = QAction("プロジェクトを開く", self)
-        load_action.setShortcut("Ctrl+O")
-        load_action.triggered.connect(self.load_project_requested.emit)
-        self.file_menu.addAction(load_action)
+        self.load_action = QAction("プロジェクトを開く", self)
+        self.load_action.setShortcut("Ctrl+O")
+        self.load_action.triggered.connect(self.load_project_requested.emit)
+        self.file_menu.addAction(self.load_action)
 
         save_action = QAction("プロジェクトを保存", self)
         save_action.setShortcut("Ctrl+S")
@@ -58,10 +58,10 @@ class MainMenuBar(QMenuBar):
 
         self.file_menu.addSeparator()
 
-        open_action = QAction("PDF図面を開く", self)
-        open_action.setShortcut("Ctrl+Shift+O")
-        open_action.triggered.connect(self.open_pdf_requested.emit)
-        self.file_menu.addAction(open_action)
+        self.open_action = QAction("PDF図面を開く", self)
+        self.open_action.setShortcut("Ctrl+Shift+O")
+        self.open_action.triggered.connect(self.open_pdf_requested.emit)
+        self.file_menu.addAction(self.open_action)
 
         swap_action = QAction("背景PDFを差し替え", self)
         swap_action.triggered.connect(self.swap_pdf_requested.emit)
@@ -84,7 +84,7 @@ class MainMenuBar(QMenuBar):
         self.edit_menu.addAction(self.undo_action)
 
         self.redo_action = QAction("やり直す", self)
-        self.redo_action.setShortcut("Ctrl+Y")
+        self.redo_action.setShortcuts([QKeySequence("Ctrl+Y"), QKeySequence("Ctrl+Shift+Z")])
         self.redo_action.setEnabled(False)
         self.redo_action.triggered.connect(self.redo_requested.emit)
         self.edit_menu.addAction(self.redo_action)
