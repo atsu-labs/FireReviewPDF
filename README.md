@@ -236,6 +236,7 @@ FireReviewPDF/
 │       │   ├── clipboard_service.py # OSクリップボード（カスタムMIME）連携・複製・配置計算サービス
 │       │   ├── document_manager.py # プロジェクト(.frpdf)・PDF入出力・一時ディレクトリ・ダーティ管理
 │       │   ├── file_association.py # Windows レジストリ関連付け登録・解除・状態確認サービス
+│       │   ├── label_geometry.py # 図形ラベル基準位置計算・オフセット定数（キャンバス/PDF共通）
 │       │   ├── measurement_service.py # スケール計算・実寸法計測・単位変換サービス
 │       │   ├── pdf_exporter.py # アノテーション合成・アトミックPDF出力オーケストレーター
 │       │   ├── pdf_handler.py  # PyMuPDFを使用したPDF描画・高解像度クリップ・グレースケール・LRUキャッシュ・サイズ解析
@@ -320,6 +321,7 @@ FireReviewPDF/
     ├── test_issue_113_active_edit_mode.py
     ├── test_issue_114_property_panel_label_edit.py
     ├── test_issue_115_file_menu.py
+    ├── test_issue_119_label_geometry.py
     ├── test_issue_122_node_edit_tool_switch.py
     ├── test_measurement_service.py
     ├── test_models.py
