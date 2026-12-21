@@ -6,6 +6,14 @@ from PySide6.QtWidgets import (QApplication, QGraphicsView, QGraphicsScene, QGra
 from PySide6.QtCore import Qt, Signal, QPointF, QRectF, QEvent, QTimer
 from PySide6.QtGui import QPainter, QPen, QColor, QPolygonF, QAction, QFont, QPainterPath, QBrush
 
+from firereview.services.label_geometry import (
+    FALLBACK_LABEL_Y_OFFSET,
+    compute_arc_label_ref_pos,
+    compute_circle_label_ref_pos,
+    compute_line_label_ref_pos,
+    compute_polygon_label_ref_pos,
+    compute_polyline_label_ref_pos,
+)
 from .items import CustomTextItem, VertexHandleItem, CloudItem
 from .utils import point_to_segment_distance, apply_angle_snap
 from .enums import ToolMode
@@ -1050,7 +1058,7 @@ class PDFCanvas(QGraphicsView):
         self.scene.addItem(line)
         
         offset = QPointF(label_offset[0], label_offset[1]) if label_offset else QPointF(0, 0)
-        ref_pos = QPointF((p1.x() + p2.x()) / 2, (p1.y() + p2.y()) / 2)
+        ref_pos = self._get_shape_ref_pos(line)
         txt_item = self._add_text_item(text, ref_pos.x() + offset.x(), ref_pos.y() + offset.y(), color, font_family, font_size)
         if txt_item:
             txt_item.setParentItem(line)
@@ -1097,8 +1105,7 @@ class PDFCanvas(QGraphicsView):
 
         if text:
             offset = QPointF(label_offset[0], label_offset[1]) if label_offset else QPointF(0, 0)
-            end_pt = points[-1]
-            ref_pos = QPointF(end_pt.x(), end_pt.y() - 15)
+            ref_pos = self._get_shape_ref_pos(item)
             txt_item = self._add_text_item(text, ref_pos.x() + offset.x(), ref_pos.y() + offset.y(), color, font_family, font_size)
             if txt_item:
                 txt_item.setParentItem(item)
@@ -1137,9 +1144,12 @@ class PDFCanvas(QGraphicsView):
         self.scene.addItem(poly)
         
         offset = QPointF(label_offset[0], label_offset[1]) if label_offset else QPointF(0, 0)
-        avg_x = sum(p.x() for p in points) / len(points)
-        avg_y = sum(p.y() for p in points) / len(points)
-        txt_item = self._add_text_item(text, avg_x + offset.x(), avg_y + offset.y(), color, font_family, font_size)
+        ref_pos = self._get_shape_ref_pos(poly)
+        txt_item = (
+            self._add_text_item(text, ref_pos.x() + offset.x(), ref_pos.y() + offset.y(), color, font_family, font_size)
+            if ref_pos is not None
+            else None
+        )
         if txt_item:
             txt_item.setParentItem(poly)
             txt_item.label_offset = offset
@@ -1208,7 +1218,7 @@ class PDFCanvas(QGraphicsView):
             self._draw_center_marker(circle, cx, cy, center_marker, color)
         
         offset = QPointF(label_offset[0], label_offset[1]) if label_offset else QPointF(0, 0)
-        ref_pos = QPointF(center.x(), center.y() - radius_px - 10)
+        ref_pos = self._get_shape_ref_pos(circle)
         txt_item = self._add_text_item(text, ref_pos.x() + offset.x(), ref_pos.y() + offset.y(), color, font_family, font_size)
         if txt_item:
             txt_item.setParentItem(circle)
@@ -1268,9 +1278,10 @@ class PDFCanvas(QGraphicsView):
             self._draw_center_marker(item, cx, cy, center_marker, color)
             
         offset = QPointF(label_offset[0], label_offset[1]) if label_offset else QPointF(0, 0)
-        mid_rad = math.radians(drag_angle)
-        ref_pos = QPointF(center.x() + (radius_px + 10) * math.cos(mid_rad),
-                          center.y() + (radius_px + 10) * math.sin(mid_rad))
+        ref_pos = self._get_shape_ref_pos(item) if item_id else None
+        if ref_pos is None:
+            ref_x, ref_y = compute_arc_label_ref_pos(center.x(), center.y(), radius_px, drag_angle)
+            ref_pos = QPointF(ref_x, ref_y)
         txt_item = self._add_text_item(text, ref_pos.x() + offset.x(), ref_pos.y() + offset.y(), color, font_family, font_size)
         if txt_item:
             txt_item.setParentItem(item)
@@ -1497,14 +1508,7 @@ class PDFCanvas(QGraphicsView):
                     item.setPath(path)
                     
                     # Update label position
-                    for child in item.childItems():
-                        if child.data(3) == "label":
-                            offset = getattr(child, "label_offset", QPointF(0, 0))
-                            mid_rad = math.radians(drag_angle)
-                            ref_pos = QPointF(center.x() + (radius_px + 10) * math.cos(mid_rad),
-                                              center.y() + (radius_px + 10) * math.sin(mid_rad))
-                            child.setPos(ref_pos + offset)
-                            child.setData(1, child.pos())
+                    self._update_child_label_positions(item)
                 
                 if isinstance(item, LegendItem):
                     if "font_size" in attrs:
@@ -1645,7 +1649,7 @@ class PDFCanvas(QGraphicsView):
                         tx, ty = pos.x(), pos.y()
                     else:
                         br = item.boundingRect()
-                        tx, ty = br.center().x() + offset.x(), br.top() - 15 + offset.y()
+                        tx, ty = br.center().x() + offset.x(), br.top() + FALLBACK_LABEL_Y_OFFSET + offset.y()
                     txt_new = self._add_text_item(attrs["text"], tx, ty, color_str, ff, fs)
                     if txt_new:
                         txt_new.setParentItem(item)
@@ -1705,13 +1709,7 @@ class PDFCanvas(QGraphicsView):
                 new_pos = points[0] - orig_center
                 item.setPos(new_pos)
                 item.setData(1, new_pos)
-                r = item.rect()
-                ref_pos = QPointF(r.center().x(), r.top() - 10)
-                for child in item.childItems():
-                    if isinstance(child, CustomTextItem) and child.data(3) == "label":
-                        child.label_offset = offset
-                        child.setPos(ref_pos + offset)
-                        child.setData(1, child.pos())
+                self._update_child_label_positions(item, label_offset=offset)
         elif isinstance(item, CustomTextItem):
             if points:
                 item.setPos(points[0])
@@ -1935,24 +1933,12 @@ class PDFCanvas(QGraphicsView):
         if isinstance(item, QGraphicsLineItem):
             if len(points) >= 2:
                 item.setLine(points[0].x(), points[0].y(), points[1].x(), points[1].y())
-                ref_pos = QPointF((points[0].x() + points[1].x()) / 2, (points[0].y() + points[1].y()) / 2)
-                for child in item.childItems():
-                    if isinstance(child, CustomTextItem) and child.data(3) == "label":
-                        offset = getattr(child, "label_offset", QPointF(0, 0))
-                        child.setPos(ref_pos + offset)
-                        child.setData(1, child.pos())
+                self._update_child_label_positions(item)
         elif isinstance(item, QGraphicsPolygonItem):
             item.setPolygon(QPolygonF(points))
             if not points:
                 return
-            avg_x = sum(p.x() for p in points) / len(points)
-            avg_y = sum(p.y() for p in points) / len(points)
-            ref_pos = QPointF(avg_x, avg_y)
-            for child in item.childItems():
-                if isinstance(child, CustomTextItem) and child.data(3) == "label":
-                    offset = getattr(child, "label_offset", QPointF(0, 0))
-                    child.setPos(ref_pos + offset)
-                    child.setData(1, child.pos())
+            self._update_child_label_positions(item)
         elif isinstance(item, CloudItem):
             item.set_points(points)
         elif isinstance(item, QGraphicsPathItem):
@@ -1963,12 +1949,7 @@ class PDFCanvas(QGraphicsView):
             for pt in points[1:]:
                 path.lineTo(pt)
             item.setPath(path)
-            ref_pos = QPointF(points[-1].x(), points[-1].y() - 15)
-            for child in item.childItems():
-                if isinstance(child, CustomTextItem) and child.data(3) == "label":
-                    offset = getattr(child, "label_offset", QPointF(0, 0))
-                    child.setPos(ref_pos + offset)
-                    child.setData(1, child.pos())
+            self._update_child_label_positions(item)
         elif isinstance(item, CustomTextItem):
             if len(points) >= 1:
                 item.setPos(points[0])
@@ -2184,19 +2165,34 @@ class PDFCanvas(QGraphicsView):
                     
         return super().eventFilter(watched, event)
 
+    def _update_child_label_positions(self, item, label_offset=None):
+        """図形アイテム配下の子ラベルを現在の基準位置＋label_offsetへ再配置する。"""
+        ref_pos = self._get_shape_ref_pos(item)
+        if ref_pos is None:
+            return
+        for child in item.childItems():
+            if isinstance(child, CustomTextItem) and child.data(3) == "label":
+                if label_offset is not None:
+                    child.label_offset = label_offset
+                offset = getattr(child, "label_offset", QPointF(0, 0))
+                child.setPos(ref_pos + offset)
+                child.setData(1, child.pos())
+
     def _get_shape_ref_pos(self, item):
         if isinstance(item, CloudItem):
             return None
         elif isinstance(item, QGraphicsLineItem):
             line = item.line()
-            return QPointF((line.x1() + line.x2()) / 2, (line.y1() + line.y2()) / 2)
+            ref_x, ref_y = compute_line_label_ref_pos(
+                line.x1(), line.y1(), line.x2(), line.y2()
+            )
+            return QPointF(ref_x, ref_y)
         elif isinstance(item, QGraphicsPolygonItem):
             poly = item.polygon()
-            if poly.isEmpty():
+            ref_xy = compute_polygon_label_ref_pos([(p.x(), p.y()) for p in poly])
+            if ref_xy is None:
                 return None
-            avg_x = sum(p.x() for p in poly) / len(poly)
-            avg_y = sum(p.y() for p in poly) / len(poly)
-            return QPointF(avg_x, avg_y)
+            return QPointF(ref_xy[0], ref_xy[1])
         elif isinstance(item, QGraphicsPathItem):
             if item.data(4) == "arc":
                 center = item.data(5)
@@ -2204,21 +2200,22 @@ class PDFCanvas(QGraphicsView):
                 drag_angle = item.data(7)
                 if center is None or radius_px is None or drag_angle is None:
                     return None
-                mid_rad = math.radians(drag_angle)
-                return QPointF(
-                    center.x() + (radius_px + 10) * math.cos(mid_rad),
-                    center.y() + (radius_px + 10) * math.sin(mid_rad),
+                ref_x, ref_y = compute_arc_label_ref_pos(
+                    center.x(), center.y(), radius_px, drag_angle
                 )
+                return QPointF(ref_x, ref_y)
             path = item.path()
             n = path.elementCount()
             if n == 0:
                 return None
             end_elem = path.elementAt(n - 1)
-            return QPointF(end_elem.x, end_elem.y - 15)
+            ref_x, ref_y = compute_polyline_label_ref_pos(end_elem.x, end_elem.y)
+            return QPointF(ref_x, ref_y)
         elif isinstance(item, QGraphicsEllipseItem):
             r = item.rect()
             cx = r.center().x()
             cy = r.center().y()
             radius = r.width() / 2
-            return QPointF(cx, cy - radius - 10)
+            ref_x, ref_y = compute_circle_label_ref_pos(cx, cy, radius)
+            return QPointF(ref_x, ref_y)
         return None
