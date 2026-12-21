@@ -107,6 +107,8 @@ class PolygonPdfRenderer(BasePdfRenderer):
             offset = getattr(ann, "label_offset", None) or [0.0, 0.0]
             offset_pt = fitz.Point(offset[0] * ctx.dpi_factor, offset[1] * ctx.dpi_factor) * ctx.rot_matrix
             ref_xy = compute_polygon_label_ref_pos([(point.x, point.y) for point in pts])
+            if ref_xy is None:
+                return
             avg_x = ref_xy[0] + offset_pt.x
             avg_y = ref_xy[1] + offset_pt.y
             fontsize = ann.font_size * ctx.dpi_factor

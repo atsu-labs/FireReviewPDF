@@ -1278,7 +1278,7 @@ class PDFCanvas(QGraphicsView):
             self._draw_center_marker(item, cx, cy, center_marker, color)
             
         offset = QPointF(label_offset[0], label_offset[1]) if label_offset else QPointF(0, 0)
-        ref_pos = self._get_shape_ref_pos(item)
+        ref_pos = self._get_shape_ref_pos(item) if item_id else None
         if ref_pos is None:
             ref_x, ref_y = compute_arc_label_ref_pos(center.x(), center.y(), radius_px, drag_angle)
             ref_pos = QPointF(ref_x, ref_y)

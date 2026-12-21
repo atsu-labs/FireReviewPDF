@@ -116,6 +116,27 @@ class TestCanvasUsesSharedLabelGeometry:
         assert circle_label.scenePos() == QPointF(148.0, 116.0)
         assert circle_label.data(1) == circle_label.pos()
 
+    def test_add_arc_without_item_id_uses_arc_ref_pos(self, qapp):
+        """item_id=None でも polyline フォールスルーせず円弧基準位置でラベル配置されること"""
+        canvas = PDFCanvas()
+        before_items = set(canvas.scene.items())
+        canvas.add_arc_annotation(
+            QPointF(200, 200),
+            50.0,
+            0.0,
+            60.0,
+            text="R=1.0m",
+            item_id=None,
+            label_offset=[5.0, -3.0],
+        )
+        new_items = [it for it in canvas.scene.items() if it not in before_items]
+        arc_label = next(
+            it for it in new_items if isinstance(it, CustomTextItem) and it.data(3) == "label"
+        )
+        expected_x, expected_y = compute_arc_label_ref_pos(200.0, 200.0, 50.0, 0.0)
+        assert math.isclose(arc_label.pos().x(), expected_x + 5.0, abs_tol=1e-9)
+        assert math.isclose(arc_label.pos().y(), expected_y - 3.0, abs_tol=1e-9)
+
 
 class _DummyPdfPage:
     def __init__(self, width=800.0, height=600.0, rotation=0):
