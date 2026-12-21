@@ -597,9 +597,6 @@ class MainWindow(QMainWindow):
         self.shortcut_page_down = QShortcut(QKeySequence("PageDown"), self)
         self.shortcut_page_down.activated.connect(self.go_to_next_page)
 
-        self.shortcut_redo_shift_z = QShortcut(QKeySequence("Ctrl+Shift+Z"), self)
-        self.shortcut_redo_shift_z.activated.connect(self.redo)
-
     def _get_active_canvas_text_editor(self):
         """キャンバス上で現在テキスト編集中の CustomTextItem を返す（編集中でなければ None）"""
         if hasattr(self, "canvas") and hasattr(self.canvas, "get_active_text_editor_item"):

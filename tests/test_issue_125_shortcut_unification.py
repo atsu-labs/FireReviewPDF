@@ -4,7 +4,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QKeyEvent, QKeySequence
+from PySide6.QtGui import QKeyEvent, QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication
 
 from firereview.main_window import MainWindow
@@ -64,5 +64,17 @@ class TestIssue125ShortcutUnification:
             assert load_mock.call_count == 1
             _send_key(win, Qt.Key_O, Qt.ControlModifier | Qt.AltModifier)
             assert load_mock.call_count == 2
+        finally:
+            win.close()
+
+    def test_no_conflicting_qshortcut_for_ctrl_shift_z(self, qapp):
+        """redo_action の Ctrl+Shift+Z と衝突する QShortcut が MainWindow に登録されていないこと"""
+        win = MainWindow()
+        try:
+            assert not hasattr(win, "shortcut_redo_shift_z")
+            ctrl_shift_z = QKeySequence("Ctrl+Shift+Z")
+            qshortcuts = win.findChildren(QShortcut)
+            assert not any(sc.key() == ctrl_shift_z for sc in qshortcuts)
+            assert ctrl_shift_z in win.menubar.redo_action.shortcuts()
         finally:
             win.close()
