@@ -193,3 +193,31 @@ class TestIssue116LineWidthPt:
         marker_child = next(ch for ch in circle_item.childItems() if ch.data(2) == "marker")
         assert marker_child.pen().isCosmetic() is False
         assert marker_child.pen().widthF() == pytest.approx(pt_to_canvas_px(MARKER_CROSS_STROKE_PT))
+
+    def test_line_width_only_update_redraws_existing_markers(self, qapp):
+        canvas = PDFCanvas()
+        canvas.add_circle_annotation(
+            QPointF(100, 100), 30.0, item_id="c-resize", line_width=1.0, center_marker="circle"
+        )
+        circle_item = canvas.annotation_items["c-resize"]
+        old_marker = next(ch for ch in circle_item.childItems() if ch.data(2) == "marker")
+        assert old_marker.rect().width() == pytest.approx(pt_to_canvas_px(compute_marker_size_pt(1.0)))
+
+        canvas.update_item_properties("c-resize", {"line_width": 4.0})
+        new_marker = next(ch for ch in circle_item.childItems() if ch.data(2) == "marker")
+        assert new_marker.rect().width() == pytest.approx(pt_to_canvas_px(compute_marker_size_pt(4.0)))
+
+        canvas.add_polyline_annotation(
+            [QPointF(10, 10), QPointF(100, 10)],
+            item_id="p-resize",
+            line_width=1.0,
+            start_marker="circle",
+            end_marker="circle",
+        )
+        poly_item = canvas.annotation_items["p-resize"]
+        canvas.update_item_properties("p-resize", {"line_width": 5.0})
+        poly_markers = [ch for ch in poly_item.childItems() if ch.data(2) == "marker"]
+        assert len(poly_markers) == 2
+        for m in poly_markers:
+            assert m.rect().width() == pytest.approx(pt_to_canvas_px(compute_marker_size_pt(5.0)))
+

@@ -140,7 +140,7 @@ class ToolController:
         else:
             self.is_color_linked = linked
 
-    def on_options_line_width_changed(self, width: int):
+    def on_options_line_width_changed(self, width: float):
         if self.current_tool_mode == ToolMode.DRAW_CLOUD:
             self.current_cloud_line_width = width
         else:

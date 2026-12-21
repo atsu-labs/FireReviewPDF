@@ -1103,6 +1103,8 @@ class PDFCanvas(QGraphicsView):
             interactive = (self.tool_mode == ToolMode.SELECT)
             item.setFlag(QGraphicsItem.ItemIsSelectable, interactive)
             item.setFlag(QGraphicsItem.ItemIsMovable, interactive)
+        item.setData(11, start_marker or "")
+        item.setData(12, end_marker or "")
         self.scene.addItem(item)
 
         if len(points) >= 2:
@@ -1219,6 +1221,7 @@ class PDFCanvas(QGraphicsView):
             interactive = (self.tool_mode == ToolMode.SELECT)
             circle.setFlag(QGraphicsItem.ItemIsSelectable, interactive)
             circle.setFlag(QGraphicsItem.ItemIsMovable, interactive)
+        circle.setData(10, center_marker or "")
         self.scene.addItem(circle)
 
         if center_marker:
@@ -1588,33 +1591,51 @@ class PDFCanvas(QGraphicsView):
                             pen_c = item.pen().color()
                             item.setBrush(QColor(pen_c.red(), pen_c.green(), pen_c.blue(), fill_alpha))
 
-                has_marker_change = any(k in attrs for k in ("center_marker", "start_marker", "end_marker"))
+                has_marker_change = any(k in attrs for k in ("center_marker", "start_marker", "end_marker", "line_width"))
                 if has_marker_change:
-                    for child in list(item.childItems()):
-                        if child.data(2) == "marker":
-                            child.setParentItem(None)
-                            self.scene.removeItem(child)
-                    color_str = item.pen().color().name() if hasattr(item, 'pen') else "#7c4dff"
-                    current_lw_pt = item.pen().widthF() * CANVAS_PX_TO_PT if hasattr(item, 'pen') else 1.0
-                    if isinstance(item, QGraphicsEllipseItem) and "center_marker" in attrs:
-                        r = item.rect()
-                        cx, cy = r.center().x(), r.center().y()
-                        self._draw_center_marker(item, cx, cy, attrs["center_marker"], color_str, line_width=current_lw_pt)
-                    elif isinstance(item, QGraphicsPathItem) and item.data(4) == "arc" and "center_marker" in attrs:
-                        center = item.data(5)
-                        self._draw_center_marker(item, center.x(), center.y(), attrs["center_marker"], color_str, line_width=current_lw_pt)
+                    if isinstance(item, QGraphicsEllipseItem) or (isinstance(item, QGraphicsPathItem) and item.data(4) == "arc"):
+                        if "center_marker" in attrs:
+                            item.setData(10, attrs["center_marker"] or "")
+                        center_marker_type = attrs["center_marker"] if "center_marker" in attrs else (item.data(10) or "")
+                        for child in list(item.childItems()):
+                            if child.data(2) == "marker":
+                                child.setParentItem(None)
+                                self.scene.removeItem(child)
+                        if center_marker_type:
+                            color_str = item.pen().color().name() if hasattr(item, 'pen') else "#7c4dff"
+                            current_lw_pt = item.pen().widthF() * CANVAS_PX_TO_PT if hasattr(item, 'pen') else 1.0
+                            if isinstance(item, QGraphicsEllipseItem):
+                                r = item.rect()
+                                cx, cy = r.center().x(), r.center().y()
+                                self._draw_center_marker(item, cx, cy, center_marker_type, color_str, line_width=current_lw_pt)
+                            else:
+                                center = item.data(5)
+                                self._draw_center_marker(item, center.x(), center.y(), center_marker_type, color_str, line_width=current_lw_pt)
                     elif isinstance(item, QGraphicsPathItem) and item.data(4) != "arc" and not isinstance(item, CloudItem):
-                        path = item.path()
-                        n = path.elementCount()
-                        if n >= 2:
-                            e0 = path.elementAt(0)
-                            e1 = path.elementAt(1)
-                            en = path.elementAt(n - 1)
-                            en1 = path.elementAt(n - 2)
-                            if "start_marker" in attrs and attrs["start_marker"]:
-                                self._draw_endpoint_marker(item, QPointF(e0.x, e0.y), QPointF(e1.x, e1.y), attrs["start_marker"], color_str, line_width=current_lw_pt)
-                            if "end_marker" in attrs and attrs["end_marker"]:
-                                self._draw_endpoint_marker(item, QPointF(en.x, en.y), QPointF(en1.x, en1.y), attrs["end_marker"], color_str, line_width=current_lw_pt)
+                        if "start_marker" in attrs:
+                            item.setData(11, attrs["start_marker"] or "")
+                        if "end_marker" in attrs:
+                            item.setData(12, attrs["end_marker"] or "")
+                        start_marker_type = attrs["start_marker"] if "start_marker" in attrs else (item.data(11) or "")
+                        end_marker_type = attrs["end_marker"] if "end_marker" in attrs else (item.data(12) or "")
+                        for child in list(item.childItems()):
+                            if child.data(2) == "marker":
+                                child.setParentItem(None)
+                                self.scene.removeItem(child)
+                        if start_marker_type or end_marker_type:
+                            color_str = item.pen().color().name() if hasattr(item, 'pen') else "#7c4dff"
+                            current_lw_pt = item.pen().widthF() * CANVAS_PX_TO_PT if hasattr(item, 'pen') else 1.0
+                            path = item.path()
+                            n = path.elementCount()
+                            if n >= 2:
+                                e0 = path.elementAt(0)
+                                e1 = path.elementAt(1)
+                                en = path.elementAt(n - 1)
+                                en1 = path.elementAt(n - 2)
+                                if start_marker_type:
+                                    self._draw_endpoint_marker(item, QPointF(e0.x, e0.y), QPointF(e1.x, e1.y), start_marker_type, color_str, line_width=current_lw_pt)
+                                if end_marker_type:
+                                    self._draw_endpoint_marker(item, QPointF(en.x, en.y), QPointF(en1.x, en1.y), end_marker_type, color_str, line_width=current_lw_pt)
 
                 text_items = [item] if isinstance(item, QGraphicsTextItem) else [child for child in item.childItems() if isinstance(child, QGraphicsTextItem)]
 
