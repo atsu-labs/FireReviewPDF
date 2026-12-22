@@ -149,7 +149,11 @@ def test_export_pdf_document_text_and_circle_integration(tmp_path):
 
 def test_alphanumeric_text_uses_biz_ud_gothic():
     """英数字テキスト（R=15mなど）でもBIZ UDゴシックが選択され、画面とPDFの文字幅が一致することを検証"""
-    from firereview.services.pdf_renderers.fonts import get_or_register_font, get_font_object
+    from firereview.services.pdf_renderers.fonts import (
+        get_font_object,
+        get_or_register_font,
+        get_windows_font_path,
+    )
     from PySide6.QtGui import QFont, QFontMetrics
 
     doc = fitz.open()
@@ -157,6 +161,10 @@ def test_alphanumeric_text_uses_biz_ud_gothic():
     reg_fonts = {}
     font_name = get_or_register_font(page, 0, "BIZ UDゴシック", "R=15m", "text", reg_fonts)
     assert font_name == "bizudgothic"
+
+    if not (get_windows_font_path("BIZ UD Gothic") or get_windows_font_path("BIZ UDゴシック")):
+        doc.close()
+        pytest.skip("BIZ UDゴシックが未導入の環境のため、Qt/PDF間の厳密な文字幅比較をスキップします。")
 
     # 幅の検証
     font_size = 14
