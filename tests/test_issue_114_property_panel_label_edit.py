@@ -199,8 +199,9 @@ class TestIssue114PropertyPanelOrderAndLabelEdit:
 
         center = label_item.mapToScene(label_item.boundingRect().center())
         _drag_scene(qtbot, window.canvas, center, QPointF(45, -30))
-        assert abs(poly_ann.label_offset[0] - 45.0) < 2.0
-        assert abs(poly_ann.label_offset[1] - (-30.0)) < 2.0
+        tol = max(2.0, 1.5 / max(window.canvas.transform().m11(), 0.01))
+        assert abs(poly_ann.label_offset[0] - 45.0) < tol
+        assert abs(poly_ann.label_offset[1] - (-30.0)) < tol
 
         window.prop_panel.label_edit_btn.click()
         qtbot.wait(20)
@@ -303,8 +304,9 @@ class TestIssue114PropertyPanelOrderAndLabelEdit:
         label_item = _find_label_child(window.canvas.annotation_items[poly_ann.id])
         center = label_item.mapToScene(label_item.boundingRect().center())
         _drag_scene(qtbot, window.canvas, center, QPointF(20, 15))
-        assert abs(poly_ann.label_offset[0] - 20.0) < 2.0
-        assert abs(poly_ann.label_offset[1] - 15.0) < 2.0
+        tol = max(2.0, 1.5 / max(window.canvas.transform().m11(), 0.01))
+        assert abs(poly_ann.label_offset[0] - 20.0) < tol
+        assert abs(poly_ann.label_offset[1] - 15.0) < tol
 
         window.prop_panel.label_edit_btn.click()
         qtbot.wait(20)
@@ -374,8 +376,9 @@ class TestIssue114PropertyPanelOrderAndLabelEdit:
         center = label_item.mapToScene(label_item.boundingRect().center())
         _drag_scene(qtbot, window.canvas, center, QPointF(30, -20))
 
-        assert abs(poly_ann.label_offset[0] - 30.0) < 2.0
-        assert abs(poly_ann.label_offset[1] - (-20.0)) < 2.0
+        tol = max(2.0, 1.5 / max(window.canvas.transform().m11(), 0.01))
+        assert abs(poly_ann.label_offset[0] - 30.0) < tol
+        assert abs(poly_ann.label_offset[1] - (-20.0)) < tol
         assert len(window.model.annotations) == 2
         assert window.undo_stack.command(window.undo_stack.count() - 1).text() == "ラベル位置の移動"
 

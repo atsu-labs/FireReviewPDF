@@ -35,8 +35,10 @@ def window(qtbot):
 
 class TestDirtyState:
     def test_initial_dirty_state(self, window):
+        from firereview import __version__
+
         assert window.is_dirty is False
-        assert window.windowTitle() == "FireReviewPDF"
+        assert window.windowTitle() == f"FireReviewPDF v{__version__}"
         assert window.current_project_path == ""
 
     def test_set_dirty_updates_title(self, window):
@@ -49,20 +51,23 @@ class TestDirtyState:
         assert not window.windowTitle().endswith(" *")
 
     def test_window_title_with_pdf_and_project_path(self, window):
+        from firereview import __version__
+
+        base_title = f"FireReviewPDF v{__version__}"
         window.model.pdf_path = os.path.join("some", "dir", "floor_plan.pdf")
         window._update_window_title()
-        assert window.windowTitle() == "FireReviewPDF - floor_plan.pdf"
+        assert window.windowTitle() == f"{base_title} - floor_plan.pdf"
 
         window.set_dirty(True)
-        assert window.windowTitle() == "FireReviewPDF - floor_plan.pdf *"
+        assert window.windowTitle() == f"{base_title} - floor_plan.pdf *"
 
         # プロジェクトパスが設定されたらプロジェクト名が優先される
         window.current_project_path = os.path.join("some", "dir", "review.frpdf")
         window._update_window_title()
-        assert window.windowTitle() == "FireReviewPDF - review.frpdf *"
+        assert window.windowTitle() == f"{base_title} - review.frpdf *"
 
         window.set_dirty(False)
-        assert window.windowTitle() == "FireReviewPDF - review.frpdf"
+        assert window.windowTitle() == f"{base_title} - review.frpdf"
 
     def test_add_to_model_marks_dirty(self, window):
         assert window.is_dirty is False

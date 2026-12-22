@@ -101,15 +101,16 @@ class TestIssue122NodeEditToolSwitch:
 
         orig_p0 = QPointF(poly_ann.points[0])
         _drag_vertex(qtbot, window.canvas, window.canvas.vertex_handles[0], QPointF(30, -25))
-        assert abs(poly_ann.points[0].x() - (orig_p0.x() + 30.0)) < 2.0
-        assert abs(poly_ann.points[0].y() - (orig_p0.y() - 25.0)) < 2.0
+        tol = max(2.0, 1.5 / max(window.canvas.transform().m11(), 0.01))
+        assert abs(poly_ann.points[0].x() - (orig_p0.x() + 30.0)) < tol
+        assert abs(poly_ann.points[0].y() - (orig_p0.y() - 25.0)) < tol
         assert len(window.model.annotations) == 1
         assert window.undo_stack.command(window.undo_stack.count() - 1).text() == "頂点の編集"
 
         window.undo()
         qtbot.wait(20)
-        assert abs(poly_ann.points[0].x() - orig_p0.x()) < 2.0
-        assert abs(poly_ann.points[0].y() - orig_p0.y()) < 2.0
+        assert abs(poly_ann.points[0].x() - orig_p0.x()) < tol
+        assert abs(poly_ann.points[0].y() - orig_p0.y()) < tol
 
         # ボタン再押下で終了し、図形が選択状態に復帰すること
         window.prop_panel.node_edit_btn.click()

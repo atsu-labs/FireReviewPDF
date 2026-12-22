@@ -30,6 +30,9 @@ class MainMenuBar(QMenuBar):
     prev_page_requested = Signal()
     next_page_requested = Signal()
 
+    # ヘルプ操作シグナル
+    about_requested = Signal()
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setStyleSheet(
@@ -153,7 +156,19 @@ class MainMenuBar(QMenuBar):
         pref_action.triggered.connect(self.preferences_requested.emit)
         self.settings_menu.addAction(pref_action)
 
-        for menu in (self.file_menu, self.edit_menu, self.view_menu, self.settings_menu):
+        # ヘルプメニュー
+        self.help_menu = self.addMenu("ヘルプ")
+        self.about_action = QAction("バージョン情報...", self)
+        self.about_action.triggered.connect(self.about_requested.emit)
+        self.help_menu.addAction(self.about_action)
+
+        for menu in (
+            self.file_menu,
+            self.edit_menu,
+            self.view_menu,
+            self.settings_menu,
+            self.help_menu,
+        ):
             self._adjust_menu_min_width(menu)
             menu.aboutToShow.connect(lambda m=menu: self._adjust_menu_min_width(m))
 

@@ -388,11 +388,13 @@ class TestStartupCliArguments:
         save_project(model, pkg_path)
         os.remove(pdf_path)
 
+        from firereview import __version__
+
         assert window.open_startup_file(pkg_path) is True
         assert window.current_project_path == pkg_path
         assert len(window.model.annotations) == 1
         assert window.pdf_handler.get_page_count() == 1
-        assert window.windowTitle() == "FireReviewPDF - startup.frpdf"
+        assert window.windowTitle() == f"FireReviewPDF v{__version__} - startup.frpdf"
 
         # 背景PDF欠損の .frpdf を起動引数で開いた場合も復旧フローへ入れること
         broken_pkg = str(tmp_path / "missing_bg.frpdf")
@@ -409,16 +411,20 @@ class TestStartupCliArguments:
         assert window.is_dirty is True
 
     def test_open_startup_file_pdf(self, window, tmp_path):
+        from firereview import __version__
+
         pdf_path = _create_sample_pdf(str(tmp_path / "drawing.pdf"), "Direct PDF")
         assert window.open_startup_file(pdf_path) is True
         assert window.model.pdf_path == os.path.abspath(pdf_path)
         assert window.current_project_path == ""
         assert window.pdf_handler.get_page_count() == 1
-        assert window.windowTitle() == "FireReviewPDF - drawing.pdf"
+        assert window.windowTitle() == f"FireReviewPDF v{__version__} - drawing.pdf"
 
     def test_open_startup_file_missing_or_unsupported_warns_and_keeps_empty(
         self, window, tmp_path, monkeypatch
     ):
+        from firereview import __version__
+
         warnings = []
         monkeypatch.setattr(
             QMessageBox,
@@ -436,7 +442,7 @@ class TestStartupCliArguments:
         txt_path.write_text("hello", encoding="utf-8")
         assert window.open_startup_file(str(txt_path)) is False
         assert warnings[-1] == "未対応のファイル形式"
-        assert window.windowTitle() == "FireReviewPDF"
+        assert window.windowTitle() == f"FireReviewPDF v{__version__}"
 
     def test_app_main_schedules_startup_file_open(self, qapp, tmp_path, monkeypatch):
         pdf_path = _create_sample_pdf(str(tmp_path / "cli.pdf"))
