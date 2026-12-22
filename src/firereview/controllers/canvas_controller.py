@@ -5,7 +5,7 @@ from PySide6.QtCore import QPointF
 from PySide6.QtGui import QUndoStack
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from firereview.models import Annotation, BaseAnnotation, make_marker_name_key
+from firereview.models import Annotation, BaseAnnotation, SHAPE_TYPES, make_marker_name_key
 from firereview.services.clipboard_service import ClipboardService
 from firereview.services.document_manager import DocumentManager
 from firereview.services.measurement_service import MeasurementService
@@ -18,6 +18,7 @@ from firereview.controllers.undo_commands import (
     BatchAddCommand,
     BatchMoveCommand,
     BatchRemoveCommand,
+    ReorderAnnotationsCommand,
     _clone_points,
     _clone_value,
 )
@@ -26,6 +27,9 @@ from firereview.ui.canvas.enums import ToolMode
 
 class CanvasController:
     """描画キャンバスのイベント処理・アイテム生成・モデル同期を統括するコントローラー"""
+
+    SHAPE_Z_BASE = 0.0
+    SHAPE_Z_STEP = 0.001
 
     def __init__(
         self,
@@ -1160,6 +1164,108 @@ class CanvasController:
         for ann in self.model.annotations:
             if ann.page_num == page_num:
                 self.render_single_annotation(ann, current_scale_factor)
+        self._apply_canvas_z_order(page_num)
+
+    def _apply_canvas_z_order(self, page_num: Optional[int] = None):
+        """model.annotations の順序に基づいてキャンバス上の図形アイテムの zValue を更新する。
+        リストの後方（大きなインデックス）ほど前面（大きな zValue）。
+        マーカー(50)・凡例(40)・編集中テキスト(100)より背面、背景(-0.8)より前面に配置する。
+        """
+        if not self.model or not self.canvas:
+            return
+        target_page = self.current_page if page_num is None else page_num
+        if target_page != self.current_page:
+            return
+        ann_items = getattr(self.canvas, "annotation_items", None)
+        if not isinstance(ann_items, dict):
+            return
+        editing_text = getattr(self.canvas, "editing_text_item", None)
+
+        shape_idx = 0
+        for ann in self.model.annotations:
+            if ann.page_num != target_page or ann.type not in SHAPE_TYPES:
+                continue
+            item = ann_items.get(ann.id)
+            if item is not None and item is not editing_text and hasattr(item, "setZValue"):
+                item.setZValue(self.SHAPE_Z_BASE + shape_idx * self.SHAPE_Z_STEP)
+            shape_idx += 1
+
+    def _apply_shape_order(self, page_num: int, ordered_shape_ids: list, ensure_page: bool = True):
+        """指定ページの図形順序（背面→前面）をモデル・キャンバス・パネルへ反映する"""
+        if ensure_page:
+            self._ensure_page(page_num)
+        self.model.reorder_page_shapes(page_num, ordered_shape_ids)
+        self._apply_canvas_z_order(page_num)
+        self.update_object_panel()
+        self.document_manager.set_dirty(True)
+
+    def on_shapes_reordered(self, ordered_ids_front_to_back: list):
+        """ナビゲーター「図形」タブのドラッグ＆ドロップ並び替え（上→下 = 前面→背面）を反映する"""
+        if not self.model:
+            return
+        old_order = self.model.get_page_shape_ids(self.current_page)
+        new_order = list(reversed(ordered_ids_front_to_back))
+        if len(old_order) <= 1 or new_order == old_order:
+            self.update_object_panel()
+            return
+
+        cmd = ReorderAnnotationsCommand(
+            self,
+            self.current_page,
+            old_order,
+            new_order,
+            description="重なり順の変更",
+        )
+        self.undo_stack.push(cmd)
+
+    def on_reorder_item(self, item_id: str, action: str):
+        """キャンバス右クリックメニューからの重なり順変更を実行する"""
+        if not self.model:
+            return
+        old_order = self.model.get_page_shape_ids(self.current_page)
+        if item_id not in old_order or len(old_order) <= 1:
+            return
+
+        new_order = list(old_order)
+        idx = new_order.index(item_id)
+        last = len(new_order) - 1
+
+        if action == "bring_to_front":
+            if idx == last:
+                return
+            new_order.pop(idx)
+            new_order.append(item_id)
+            desc = "最前面へ移動"
+        elif action == "bring_forward":
+            if idx == last:
+                return
+            new_order[idx], new_order[idx + 1] = new_order[idx + 1], new_order[idx]
+            desc = "前面へ移動"
+        elif action == "send_backward":
+            if idx == 0:
+                return
+            new_order[idx], new_order[idx - 1] = new_order[idx - 1], new_order[idx]
+            desc = "背面へ移動"
+        elif action == "send_to_back":
+            if idx == 0:
+                return
+            new_order.pop(idx)
+            new_order.insert(0, item_id)
+            desc = "最背面へ移動"
+        else:
+            return
+
+        if new_order == old_order:
+            return
+
+        cmd = ReorderAnnotationsCommand(
+            self,
+            self.current_page,
+            old_order,
+            new_order,
+            description=desc,
+        )
+        self.undo_stack.push(cmd)
 
     def update_marker_summary(self):
         """左側ナビゲーターパネルのマーカー集計リストを更新する"""
@@ -1190,9 +1296,13 @@ class CanvasController:
                 self.set_tool_fn(ToolMode.SELECT)
 
     def update_object_panel(self):
-        """左側ナビゲーターパネルのオブジェクト一覧を更新する"""
+        """左側ナビゲーターパネルの「図形」タブ一覧を更新する（マーカー・凡例を除外）"""
         if not hasattr(self, 'navigator') or not self.navigator or not self.model:
             return
-        page_anns = [ann for ann in self.model.annotations if ann.page_num == self.current_page]
+        shape_anns = [
+            ann for ann in self.model.annotations
+            if ann.page_num == self.current_page and ann.type in SHAPE_TYPES
+        ]
         page_names = self.model.page_color_names.get(self.current_page, {}) if hasattr(self.model, 'page_color_names') else {}
-        self.navigator.update_objects(page_anns, page_names)
+        self.navigator.update_objects(shape_anns, page_names)
+        self._apply_canvas_z_order(self.current_page)

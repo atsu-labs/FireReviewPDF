@@ -306,6 +306,7 @@ class MainWindow(QMainWindow):
         self.navigator.page_changed.connect(self.go_to_page)
         self.navigator.object_selected.connect(self.on_object_selected_from_panel)
         self.navigator.object_edit_toggled.connect(self.on_object_edit_toggled_from_panel)
+        self.navigator.shapes_reordered.connect(self.on_shapes_reordered)
         self.navigator.color_name_changed.connect(self.on_color_name_changed)
         self.navigator.bg_opacity_changed.connect(self.on_bg_opacity_changed)
         self.navigator.bg_grayscale_changed.connect(self.on_bg_grayscale_changed)
@@ -337,6 +338,7 @@ class MainWindow(QMainWindow):
         self.canvas.request_copy.connect(self.on_copy_items)
         self.canvas.request_cut.connect(self.on_cut_items)
         self.canvas.request_paste_at.connect(self.on_paste_at)
+        self.canvas.request_reorder.connect(self.on_reorder_item)
         self.canvas.existing_text_edited.connect(self.on_existing_text_edited)
         self.canvas.zoom_changed.connect(self._update_zoom_label)
         self.canvas.set_high_res_provider(self._provide_high_res_clip)
@@ -973,6 +975,12 @@ class MainWindow(QMainWindow):
 
     def update_marker_summary(self):
         self.canvas_controller.update_marker_summary()
+
+    def on_shapes_reordered(self, ordered_ids_front_to_back):
+        self.canvas_controller.on_shapes_reordered(ordered_ids_front_to_back)
+
+    def on_reorder_item(self, item_id: str, action: str):
+        self.canvas_controller.on_reorder_item(item_id, action)
 
     def on_calculate_requested(self, item_id):
         self.canvas_controller.on_calculate_requested(item_id)
