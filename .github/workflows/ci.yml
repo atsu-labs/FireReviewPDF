@@ -25,5 +25,30 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
 
+      - name: Install BIZ UDGothic font
+        shell: pwsh
+        run: |
+          $fontDir = "$env:WINDIR\Fonts"
+          $regPath = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts"
+          $fonts = @{
+            "BIZ UDGothic Regular (TrueType)" = "BIZUDGothic-Regular.ttf"
+            "BIZ UDGothic Bold (TrueType)"    = "BIZUDGothic-Bold.ttf"
+          }
+          Add-Type -TypeDefinition @"
+          using System;
+          using System.Runtime.InteropServices;
+          public static class FontHelper {
+            [DllImport("gdi32.dll", CharSet = CharSet.Unicode)]
+            public static extern int AddFontResource(string lpFileName);
+          }
+          "@
+          foreach ($entry in $fonts.GetEnumerator()) {
+            $url = "https://raw.githubusercontent.com/google/fonts/main/ofl/bizudgothic/$($entry.Value)"
+            $dest = Join-Path $fontDir $entry.Value
+            Invoke-WebRequest -Uri $url -OutFile $dest
+            New-ItemProperty -Path $regPath -Name $entry.Key -Value $entry.Value -PropertyType String -Force | Out-Null
+            [void][FontHelper]::AddFontResource($dest)
+          }
+
       - name: Run pytest
         run: python -m pytest
