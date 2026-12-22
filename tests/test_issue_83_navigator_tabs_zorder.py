@@ -242,6 +242,22 @@ class TestCanvasZOrderAndUndoRedo:
         assert canvas._is_reorderable_item("m1") is False
         assert canvas._is_reorderable_item("l1") is False
 
+    def test_reorder_availability_at_boundaries(self, qapp):
+        ctrl, canvas, _nav, doc_mgr = _make_controller(qapp)
+        s1 = _make_ann("s1", "line")
+        doc_mgr.model.annotations = [s1]
+        ctrl.render_page_annotations(0, 1.0)
+        # 1件のみ -> 前面・背面とも無効
+        assert canvas._get_reorder_availability("s1") == (False, False)
+
+        s2 = _make_ann("s2", "polygon")
+        s3 = _make_ann("s3", "circle")
+        doc_mgr.model.annotations = [s1, s2, s3]
+        ctrl.render_page_annotations(0, 1.0)
+        assert canvas._get_reorder_availability("s1") == (True, False)   # 最背面
+        assert canvas._get_reorder_availability("s2") == (True, True)    # 中間
+        assert canvas._get_reorder_availability("s3") == (False, True)   # 最前面
+
     def test_shape_list_container_drop_event_emits_order(self, qapp):
         nav = NavigatorPanel()
         nav.resize(220, 400)

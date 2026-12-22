@@ -906,7 +906,6 @@ class ObjectItemRow(QFrame):
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
             self._drag_start_pos = event.position().toPoint()
-            self.clicked.emit(self.annotation_id)
         else:
             super().mousePressEvent(event)
 
@@ -930,7 +929,10 @@ class ObjectItemRow(QFrame):
         drag.exec(Qt.MoveAction)
 
     def mouseReleaseEvent(self, event):
+        was_click = (event.button() == Qt.LeftButton and self._drag_start_pos is not None)
         self._drag_start_pos = None
+        if was_click:
+            self.clicked.emit(self.annotation_id)
         super().mouseReleaseEvent(event)
 
     def on_edit_clicked(self):
