@@ -57,6 +57,7 @@ class TestIssue117Icons:
         _ = QApplication.instance() or QApplication([])
         icon = app_module.load_app_icon()
         assert not icon.isNull()
+        assert icon.availableSizes()
 
     def test_spec_embeds_app_and_frpdf_icons_in_order(self):
         spec_text = (REPO_ROOT / "FireReviewPDF.spec").read_text(encoding="utf-8")
