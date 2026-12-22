@@ -53,11 +53,11 @@ jobs:
 
           "zip_path=$zipPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
-      - name: Upload ZIP artifact
+      - name: Upload package artifact
         uses: actions/upload-artifact@v4
         with:
           name: FireReviewPDF-windows
-          path: ${{ steps.package.outputs.zip_path }}
+          path: dist/package/
 
       - name: Determine prerelease flag
         if: startsWith(github.ref, 'refs/tags/')
