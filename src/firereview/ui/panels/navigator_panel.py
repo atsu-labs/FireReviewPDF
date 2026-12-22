@@ -4,12 +4,13 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QLabel, QScrollArea,
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QPixmap, QColor
 import qtawesome as qta
+from firereview.models import resolve_marker_name
 
 class NavigatorPanel(QWidget):
     page_changed = Signal(int)
     object_selected = Signal(str)  # item_id
     object_edit_toggled = Signal(str, bool)  # item_id, active
-    color_name_changed = Signal(int, str, str)  # page_num, color_hex, new_name
+    color_name_changed = Signal(int, str, str, str)  # page_num, color_hex, new_name, marker_style
     bg_opacity_changed = Signal(float)  # 0.1 - 1.0
     bg_grayscale_changed = Signal(bool)
 
@@ -330,11 +331,6 @@ class NavigatorPanel(QWidget):
             
         # 3. Categorize and render
         styles_ja = {"square": "四角形マーカー", "check": "チェックマーク"}
-        palette_color_names = {
-            "#ff1744": "赤", "#2979ff": "青", "#00e676": "緑", "#ffd600": "黄", 
-            "#ff9100": "橙", "#f50057": "桃", "#d500f9": "紫", "#8d6e63": "茶", 
-            "#00e5ff": "水色", "#aeea00": "黄緑", "#7c4dff": "紫"
-        }
         
         for style_key in ["square", "check"]:
             style_markers = {k: v for k, v in marker_counts.items() if k[0] == style_key}
@@ -360,14 +356,14 @@ class NavigatorPanel(QWidget):
                 row_layout.addWidget(color_dot)
                 
                 # Color name / Hex (Editable QLineEdit)
-                c_name = color_names.get(col.lower(), palette_color_names.get(col.lower(), col.upper()))
+                c_name = resolve_marker_name(color_names, st, col)
                 txt_edit = QLineEdit(c_name)
                 txt_edit.setStyleSheet(
                     "QLineEdit { background: transparent; border: none; color: #ffffff; font-size: 12px; padding: 1px 3px; }"
                     "QLineEdit:focus { background-color: #1e1e2d; border: 1px solid #7c4dff; border-radius: 2px; }"
                 )
                 txt_edit.editingFinished.connect(
-                    lambda c=col.lower(), edit=txt_edit: self.color_name_changed.emit(current_page, c, edit.text().strip())
+                    lambda c=col.lower(), s=st, edit=txt_edit: self.color_name_changed.emit(current_page, c, edit.text().strip(), s)
                 )
                 row_layout.addWidget(txt_edit)
                 
@@ -652,14 +648,10 @@ class ObjectItemRow(QFrame):
         
         if ann.type == 'marker':
             styles_ja = {"square": "四角形", "check": "チェック"}
-            style_name = styles_ja.get(getattr(ann, 'marker_style', 'square'), "マーカー")
-            palette_color_names = {
-                "#ff1744": "赤", "#2979ff": "青", "#00e676": "緑", "#ffd600": "黄", 
-                "#ff9100": "橙", "#f50057": "桃", "#d500f9": "紫", "#8d6e63": "茶", 
-                "#00e5ff": "水色", "#aeea00": "黄緑", "#7c4dff": "紫"
-            }
+            marker_style = getattr(ann, 'marker_style', 'square')
+            style_name = styles_ja.get(marker_style, "マーカー")
             color_str = ann.color or "#7c4dff"
-            c_name = self.color_names.get(color_str.lower(), palette_color_names.get(color_str.lower(), color_str.upper()))
+            c_name = resolve_marker_name(self.color_names, marker_style, color_str)
             return f"マーカー ({style_name} - {c_name})"
         elif ann.type == 'text':
             content = ann.text.strip()

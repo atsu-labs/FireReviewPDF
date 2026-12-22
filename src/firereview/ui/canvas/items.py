@@ -1,6 +1,7 @@
 from PySide6.QtWidgets import QGraphicsTextItem, QGraphicsEllipseItem, QGraphicsItem, QGraphicsLineItem, QGraphicsPathItem
 from PySide6.QtCore import Qt, Signal, QRectF, QPointF
 from PySide6.QtGui import QPen, QColor, QPainter, QPainterPath, QFont
+from firereview.models import resolve_marker_name
 from firereview.services.units import pt_to_canvas_px
 from .utils import build_cloud_path
 
@@ -320,12 +321,6 @@ class LegendItem(QGraphicsItem):
             painter.setPen(QColor("#888899"))
             painter.drawText(QRectF(15 * scale, y_offset, 150 * scale, row_h), Qt.AlignLeft | Qt.AlignVCenter, "マーカーなし")
         else:
-            default_color_names = {
-                "#ff1744": "赤", "#2979ff": "青", "#00e676": "緑", "#ffd600": "黄", 
-                "#ff9100": "橙", "#f50057": "桃", "#d500f9": "紫", "#8d6e63": "茶", 
-                "#00e5ff": "水色", "#aeea00": "黄緑", "#7c4dff": "紫"
-            }
-            
             for (style, col), count in items:
                 # A. Draw marker icon (at exactly the same size as actual canvas markers)
                 painter.save()
@@ -359,7 +354,7 @@ class LegendItem(QGraphicsItem):
                 painter.restore()
                 
                 # B. Color name (Elided to fit the wider column)
-                c_name = self.color_names.get(col.lower(), default_color_names.get(col.lower(), col.upper()))
+                c_name = resolve_marker_name(self.color_names, style, col)
                 painter.setPen(QColor("#2a2a3d"))
                 metrics = painter.fontMetrics()
                 elided_name = metrics.elidedText(c_name, Qt.ElideRight, int(115 * scale))

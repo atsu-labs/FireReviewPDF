@@ -5,7 +5,7 @@ from PySide6.QtCore import QPointF
 from PySide6.QtGui import QUndoStack
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from firereview.models import Annotation, BaseAnnotation
+from firereview.models import Annotation, BaseAnnotation, make_marker_name_key
 from firereview.services.clipboard_service import ClipboardService
 from firereview.services.document_manager import DocumentManager
 from firereview.services.measurement_service import MeasurementService
@@ -220,13 +220,13 @@ class CanvasController:
         self.undo_stack.push(AddCommand(self, ann, description="凡例の追加"))
         self.set_tool_fn(ToolMode.SELECT)
 
-    def on_color_name_changed(self, page_num: int, color_hex: str, new_name: str):
+    def on_color_name_changed(self, page_num: int, color_hex: str, new_name: str, marker_style: str = None):
         if not hasattr(self.model, 'page_color_names'):
             self.model.page_color_names = {}
         if page_num not in self.model.page_color_names:
             self.model.page_color_names[page_num] = {}
 
-        color_key = color_hex.lower()
+        color_key = make_marker_name_key(marker_style, color_hex)
         old_name = self.model.page_color_names[page_num].get(color_key, "")
         if old_name == new_name:
             return
