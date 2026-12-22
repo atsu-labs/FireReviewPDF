@@ -9,8 +9,6 @@ on:
 jobs:
   test:
     runs-on: windows-latest
-    env:
-      QT_QPA_PLATFORM: offscreen
 
     steps:
       - name: Checkout repository
