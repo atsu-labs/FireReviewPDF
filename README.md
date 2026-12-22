@@ -327,6 +327,7 @@ FireReviewPDF/
     ├── test_issue_114_property_panel_label_edit.py
     ├── test_issue_115_file_menu.py
     ├── test_issue_116_line_width_pt.py
+    ├── test_issue_117_icons.py
     ├── test_issue_119_label_geometry.py
     ├── test_issue_122_node_edit_tool_switch.py
     ├── test_issue_124_context_menu_style.py
