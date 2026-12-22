@@ -331,6 +331,7 @@ FireReviewPDF/
     ├── test_issue_122_node_edit_tool_switch.py
     ├── test_issue_124_context_menu_style.py
     ├── test_issue_125_shortcut_unification.py
+    ├── test_marker_legend_names.py
     ├── test_measurement_service.py
     ├── test_models.py
     ├── test_models_polymorphism.py

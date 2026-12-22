@@ -958,8 +958,8 @@ class MainWindow(QMainWindow):
     def on_legend_complete(self, pos):
         self.canvas_controller.on_legend_complete(pos)
 
-    def on_color_name_changed(self, page_num, color_hex, new_name):
-        self.canvas_controller.on_color_name_changed(page_num, color_hex, new_name)
+    def on_color_name_changed(self, page_num, color_hex, new_name, marker_style=None):
+        self.canvas_controller.on_color_name_changed(page_num, color_hex, new_name, marker_style)
 
     def on_bg_opacity_changed(self, opacity: float):
         if abs(getattr(self.model, "bg_opacity", 1.0) - opacity) > 1e-4:

@@ -1,5 +1,6 @@
 import fitz
 from PySide6.QtGui import QColor
+from firereview.models import resolve_marker_name
 from .base import BasePdfRenderer, PdfRenderContext
 
 
@@ -82,11 +83,6 @@ class LegendPdfRenderer(BasePdfRenderer):
 
         # 5. 各アイテムの描画
         y_offset = title_h
-        default_color_names = {
-            "#ff1744": "赤", "#2979ff": "青", "#00e676": "緑", "#ffd600": "黄",
-            "#ff9100": "橙", "#f50057": "桃", "#d500f9": "紫", "#8d6e63": "茶",
-            "#00e5ff": "水色", "#aeea00": "黄緑", "#7c4dff": "紫"
-        }
 
         for (style, col), count in items:
             c_val = QColor(col)
@@ -131,7 +127,7 @@ class LegendPdfRenderer(BasePdfRenderer):
                 )
 
             # 色名ラベル
-            c_name = page_names.get(col.lower(), default_color_names.get(col.lower(), col.upper()))
+            c_name = resolve_marker_name(page_names, style, col)
 
             if ctx.page_font == "helv":
                 c_name_en = {

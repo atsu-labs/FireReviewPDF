@@ -1,6 +1,33 @@
 import math
 import uuid
 
+DEFAULT_MARKER_COLOR_NAMES = {
+    "#ff1744": "赤", "#2979ff": "青", "#00e676": "緑", "#ffd600": "黄",
+    "#ff9100": "橙", "#f50057": "桃", "#d500f9": "紫", "#8d6e63": "茶",
+    "#00e5ff": "水色", "#aeea00": "黄緑", "#7c4dff": "紫",
+}
+
+
+def make_marker_name_key(marker_style: str, color_hex: str) -> str:
+    """マーカー種類と色コードから凡例名管理用のキーを生成する"""
+    color_key = (color_hex or "#7c4dff").lower()
+    if marker_style:
+        return f"{marker_style}:{color_key}"
+    return color_key
+
+
+def resolve_marker_name(color_names: dict, marker_style: str, color_hex: str) -> str:
+    """マーカー種類・色に応じた凡例名を解決する（旧形式の色のみキーにも後方互換対応）"""
+    color_key = (color_hex or "#7c4dff").lower()
+    names = color_names or {}
+    style_key = make_marker_name_key(marker_style, color_key)
+    if style_key in names:
+        return names[style_key]
+    if color_key in names:
+        return names[color_key]
+    return DEFAULT_MARKER_COLOR_NAMES.get(color_key, color_key.upper())
+
+
 # 「図形」タブ・重なり順変更の対象となる注釈タイプ（マーカー・凡例は除外）
 SHAPE_TYPES = ("line", "polyline", "polygon", "cloud", "circle", "arc", "text")
 
@@ -9,7 +36,7 @@ class DrawingModel:
         self.scale_factor = 1.0  # mm per pixel
         self.is_calibrated = False
         self.page_calibrations = {}  # {page_num: scale_factor}
-        self.page_color_names = {}  # {page_num: {color_hex: name}}
+        self.page_color_names = {}  # {page_num: {style:color_hex or legacy color_hex: name}}
         self.annotations = [] # List of annotation objects
         self.pdf_path = ""
         self.source_pdf_name = ""

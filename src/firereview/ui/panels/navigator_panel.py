@@ -6,16 +6,9 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, Signal, QMimeData, QPoint
 from PySide6.QtGui import QPixmap, QColor, QDrag, QPainter, QPen
 import qtawesome as qta
-
-from firereview.models import SHAPE_TYPES
+from firereview.models import SHAPE_TYPES, resolve_marker_name
 
 SHAPE_DRAG_MIME = "application/x-firereview-shape-id"
-
-_PALETTE_COLOR_NAMES = {
-    "#ff1744": "赤", "#2979ff": "青", "#00e676": "緑", "#ffd600": "黄",
-    "#ff9100": "橙", "#f50057": "桃", "#d500f9": "紫", "#8d6e63": "茶",
-    "#00e5ff": "水色", "#aeea00": "黄緑", "#7c4dff": "紫",
-}
 
 _ACTIVE_TAB_STYLE = (
     "QPushButton { background-color: #7c4dff; color: white; border-radius: 4px; "
@@ -246,7 +239,7 @@ class NavigatorPanel(QWidget):
     object_selected = Signal(str)  # item_id
     object_edit_toggled = Signal(str, bool)  # item_id, active
     shapes_reordered = Signal(list)  # list of shape annotation IDs (front-to-back / top-to-bottom)
-    color_name_changed = Signal(int, str, str)  # page_num, color_hex, new_name
+    color_name_changed = Signal(int, str, str, str)  # page_num, color_hex, new_name, marker_style
     bg_opacity_changed = Signal(float)  # 0.1 - 1.0
     bg_grayscale_changed = Signal(bool)
 
@@ -556,7 +549,7 @@ class NavigatorPanel(QWidget):
             for (st, col), group_anns in sorted(style_entries.items(), key=lambda x: len(x[1]), reverse=True):
                 group_key = (st, col)
                 is_expanded = group_key in self._expanded_marker_groups
-                c_name = color_names.get(col.lower(), _PALETTE_COLOR_NAMES.get(col.lower(), col.upper()))
+                c_name = resolve_marker_name(color_names, st, col)
 
                 header_row = MarkerGroupRow(
                     style_key=st,
@@ -566,8 +559,8 @@ class NavigatorPanel(QWidget):
                     expanded=is_expanded,
                 )
                 header_row.name_edit.editingFinished.connect(
-                    lambda c=col.lower(), edit=header_row.name_edit: self.color_name_changed.emit(
-                        current_page, c, edit.text().strip()
+                    lambda c=col.lower(), s=st, edit=header_row.name_edit: self.color_name_changed.emit(
+                        current_page, c, edit.text().strip(), s
                     )
                 )
 
@@ -875,9 +868,10 @@ class ObjectItemRow(QFrame):
 
         if ann.type == "marker":
             styles_ja = {"square": "四角形", "check": "チェック"}
-            style_name = styles_ja.get(getattr(ann, "marker_style", "square"), "マーカー")
+            marker_style = getattr(ann, "marker_style", "square")
+            style_name = styles_ja.get(marker_style, "マーカー")
             color_str = ann.color or "#7c4dff"
-            c_name = self.color_names.get(color_str.lower(), _PALETTE_COLOR_NAMES.get(color_str.lower(), color_str.upper()))
+            c_name = resolve_marker_name(self.color_names, marker_style, color_str)
             return f"マーカー ({style_name} - {c_name})"
         elif ann.type == "text":
             content = ann.text.strip()
