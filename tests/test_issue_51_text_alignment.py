@@ -188,7 +188,8 @@ def test_alphanumeric_text_uses_biz_ud_gothic():
     font_pdf = get_font_object("bizudgothic")
     pdf_w = font_pdf.text_length("R=15m", fontsize=float(font_size)) / dpi_factor
 
-    assert pytest.approx(qt_w, abs=1.0) == pdf_w
+    # Windows のヒンティングによる1文字単位の整数丸め差（例: 15px×5=75 vs 72.92）を許容しつつ別フォント置換を検知
+    assert pytest.approx(qt_w, abs=2.5) == pdf_w
     doc.close()
 
 
