@@ -276,7 +276,7 @@ class FileAssociationService:
 
         self._write_default_value(EXT_KEY_PATH, PROG_ID)
         self._write_default_value(PROG_KEY_PATH, PROG_DESCRIPTION)
-        self._write_default_value(DEFAULT_ICON_KEY_PATH, f'"{exe_path}",0')
+        self._write_default_value(DEFAULT_ICON_KEY_PATH, f'"{exe_path}",1')
         self._write_default_value(SHELL_OPEN_COMMAND_KEY_PATH, f'"{exe_path}" "%1"')
 
         self._notify_callback()

@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg-white" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#EDF2F7" />
+    </linearGradient>
+    <linearGradient id="frame-navy" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#173A63" />
+      <stop offset="100%" stop-color="#0D2542" />
+    </linearGradient>
+    <linearGradient id="badge-red" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F04438" />
+      <stop offset="100%" stop-color="#C01C1C" />
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="224" height="224" rx="46" fill="url(#bg-white)" stroke="url(#frame-navy)" stroke-width="14" />
+  <g stroke="#1E4B80" stroke-opacity="0.1" stroke-width="2">
+    <line x1="68" y1="28" x2="68" y2="228" />
+    <line x1="112" y1="28" x2="112" y2="228" />
+    <line x1="156" y1="28" x2="156" y2="228" />
+    <line x1="200" y1="28" x2="200" y2="228" />
+    <line x1="28" y1="68" x2="228" y2="68" />
+    <line x1="28" y1="112" x2="228" y2="112" />
+    <line x1="28" y1="156" x2="228" y2="156" />
+    <line x1="28" y1="200" x2="228" y2="200" />
+  </g>
+  <g fill="none" stroke="#12345E" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="48" y="48" width="146" height="132" stroke-width="10" rx="2" />
+    <line x1="118" y1="48" x2="118" y2="118" stroke-width="8" />
+    <line x1="48" y1="118" x2="94" y2="118" stroke-width="8" />
+    <line x1="118" y1="118" x2="194" y2="118" stroke-width="8" />
+    <line x1="88" y1="180" x2="88" y2="154" stroke-width="5" />
+    <circle cx="80" cy="82" r="9" fill="#EF4444" stroke="none" />
+    <circle cx="80" cy="82" r="14" stroke="#EF4444" stroke-width="2.5" stroke-opacity="0.45" />
+  </g>
+  <circle cx="176" cy="176" r="54" fill="#FFFFFF" />
+  <circle cx="176" cy="176" r="46" fill="url(#badge-red)" />
+  <path d="M 152 177 L 169 194 L 201 157" fill="none" stroke="#FFFFFF" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

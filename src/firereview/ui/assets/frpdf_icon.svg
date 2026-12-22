@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="band-navy" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#173A63" />
+      <stop offset="100%" stop-color="#0D2542" />
+    </linearGradient>
+    <linearGradient id="badge-red" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F04438" />
+      <stop offset="100%" stop-color="#C01C1C" />
+    </linearGradient>
+  </defs>
+  <path d="M 44 16 L 166 16 L 214 64 L 214 232 A 12 12 0 0 1 202 244 L 44 244 A 12 12 0 0 1 32 232 L 32 28 A 12 12 0 0 1 44 16 Z" fill="#FFFFFF" stroke="#12345E" stroke-width="8" stroke-linejoin="round" />
+  <path d="M 166 16 L 166 64 L 214 64 Z" fill="#173A63" stroke="#12345E" stroke-width="6" stroke-linejoin="round" />
+  <g stroke="#1E4B80" stroke-opacity="0.1" stroke-width="1.5">
+    <line x1="76" y1="68" x2="76" y2="176" />
+    <line x1="112" y1="68" x2="112" y2="176" />
+    <line x1="148" y1="68" x2="148" y2="176" />
+    <line x1="52" y1="100" x2="194" y2="100" />
+    <line x1="52" y1="136" x2="194" y2="136" />
+  </g>
+  <g fill="none" stroke="#12345E" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="56" y="74" width="124" height="92" rx="2" />
+    <line x1="114" y1="74" x2="114" y2="124" />
+    <line x1="56" y1="122" x2="96" y2="122" />
+    <circle cx="84" cy="98" r="6" fill="#EF4444" stroke="none" />
+  </g>
+  <circle cx="176" cy="146" r="34" fill="#FFFFFF" />
+  <circle cx="176" cy="146" r="28" fill="url(#badge-red)" />
+  <path d="M 161 146 L 171 157 L 191 134" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />
+  <path d="M 32 190 L 214 190 L 214 232 A 12 12 0 0 1 202 244 L 44 244 A 12 12 0 0 1 32 232 Z" fill="url(#band-navy)" />
+  <text x="123" y="227" text-anchor="middle" fill="#FFFFFF" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="800" font-size="28" letter-spacing="2.5">FRPDF</text>
+  <line x1="56" y1="44" x2="138" y2="44" stroke="#12345E" stroke-width="7" stroke-linecap="round" />
+</svg>

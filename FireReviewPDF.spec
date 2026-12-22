@@ -58,4 +58,8 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
+    icon=[
+        'src/firereview/ui/assets/app_icon.ico',
+        'src/firereview/ui/assets/frpdf_icon.ico',
+    ],
 )

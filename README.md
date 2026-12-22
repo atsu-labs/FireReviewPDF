@@ -257,7 +257,7 @@ FireReviewPDF/
 │           ├── __init__.py
 │           ├── preferences_dialog.py # 全般（単位）・キャリブレーション・関連付け統合設定ダイアログ
 │           ├── styles.py       # アプリケーションQSSスタイル（モダンダークテーマ）
-│           ├── assets/         # UI用各種アイコンアセット（arrow_up.svg, arrow_down.svg, check.svg）
+│           ├── assets/         # アプリ・関連付けアイコンおよびUIアセット（app_icon.ico/svg, frpdf_icon.ico/svg, arrow_up.svg, arrow_down.svg, check.svg）
 │           ├── dialogs/        # 各種ダイアログ群
 │           │   ├── __init__.py
 │           │   └── export_dialog.py # PDF書き出し設定ダイアログ（ページ範囲・背景濃淡反映）
@@ -327,6 +327,7 @@ FireReviewPDF/
     ├── test_issue_114_property_panel_label_edit.py
     ├── test_issue_115_file_menu.py
     ├── test_issue_116_line_width_pt.py
+    ├── test_issue_117_icons.py
     ├── test_issue_119_label_geometry.py
     ├── test_issue_122_node_edit_tool_switch.py
     ├── test_issue_124_context_menu_style.py
