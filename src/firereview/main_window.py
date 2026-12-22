@@ -7,6 +7,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QShortcut, QKeySequence, QUndoStack
 import qtawesome as qta
 
+from . import __version__
 from .services.pdf_handler import PDFHandler
 from .services import DocumentManager, MeasurementService
 from .services.project_store import PROJECT_FILE_EXTENSION, PROJECT_FILE_FILTER
@@ -14,7 +15,7 @@ from .services.pdf_exporter import PdfExportError, PdfFileLockedError
 from .controllers import ToolController, CanvasController
 from .ui.canvas import PDFCanvas, ToolMode
 from .ui.preferences_dialog import PreferencesDialog
-from .ui.dialogs import ExportPdfDialog
+from .ui.dialogs import AboutDialog, ExportPdfDialog
 from .models import DrawingModel, Annotation
 from .ui.panels.property_panel import PropertyPanel
 from .ui.panels.navigator_panel import NavigatorPanel
@@ -165,8 +166,8 @@ class MainWindow(QMainWindow):
         self._update_window_title()
 
     def _update_window_title(self):
-        """プロジェクト/PDFファイル名および未保存マーク（*）を反映してウィンドウタイトルを更新する。"""
-        base_title = "FireReviewPDF"
+        """プロジェクト/PDFファイル名、バージョンおよび未保存マーク（*）を反映してウィンドウタイトルを更新する。"""
+        base_title = f"FireReviewPDF v{__version__}"
         file_name = self.document_manager.get_active_document_name()
 
         if file_name:
@@ -246,6 +247,13 @@ class MainWindow(QMainWindow):
         self.menubar.actual_size_requested.connect(self.reset_zoom_to_100)
         self.menubar.prev_page_requested.connect(self.go_to_prev_page)
         self.menubar.next_page_requested.connect(self.go_to_next_page)
+
+        # ヘルプメニューのシグナル接続
+        self.menubar.about_requested.connect(self._open_about_dialog)
+
+    def _open_about_dialog(self):
+        dialog = AboutDialog(self)
+        dialog.exec()
 
     def setup_ui(self):
         # Central Widget

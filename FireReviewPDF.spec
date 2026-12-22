@@ -4,9 +4,11 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 block_cipher = None
 
-# プロジェクトアセットとQtAwesomeのデータファイルを収集
+# プロジェクトアセットとライセンス文書、QtAwesomeのデータファイルを収集
 datas = [
     ('src/firereview/ui/assets', 'firereview/ui/assets'),
+    ('LICENSE', '.'),
+    ('THIRD_PARTY_NOTICES.md', '.'),
 ]
 datas += collect_data_files('qtawesome')
 

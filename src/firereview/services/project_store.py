@@ -13,6 +13,7 @@ PROJECT_FILE_EXTENSION = ".frpdf"
 PROJECT_FILE_FILTER = "FireReviewPDF Project (*.frpdf)"
 PROJECT_JSON_ENTRY = "project.json"
 BACKGROUND_PDF_ENTRY = "background.pdf"
+PROJECT_FORMAT_VERSION = 1
 
 _AUTO_TEMP_DIRS: set[str] = set()
 
@@ -37,6 +38,7 @@ def save_project(model: DrawingModel, file_path: str) -> None:
         basename = os.path.basename(pdf_path)
         if basename != BACKGROUND_PDF_ENTRY:
             source_name = basename
+    payload["format_version"] = PROJECT_FORMAT_VERSION
     payload["pdf_path"] = ""
     payload["pdf_filename"] = source_name
 
@@ -99,6 +101,11 @@ def load_project(file_path: str, extract_dir: Optional[str] = None) -> DrawingMo
 
         if not isinstance(data, dict):
             raise ValueError("プロジェクトデータの復元に失敗しました: ルート要素がオブジェクトではありません。")
+
+        raw_format_version = data.get("format_version")
+        if raw_format_version is not None:
+            if isinstance(raw_format_version, bool) or not isinstance(raw_format_version, int) or raw_format_version < 1:
+                raise ValueError(f"プロジェクトのフォーマットバージョンが不正です: {raw_format_version!r}")
 
         try:
             model = DrawingModel.from_dict(data)

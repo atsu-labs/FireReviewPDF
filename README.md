@@ -340,3 +340,12 @@ FireReviewPDF/
     ├── test_project_store.py
     └── test_tool_controller.py
 ```
+
+---
+
+## 5. ライセンス
+
+本ソフトウェアは **GNU Affero General Public License v3.0 (AGPL-3.0)** のもとで公開されています。詳細は [LICENSE](LICENSE) を参照してください。
+
+利用・同梱しているサードパーティソフトウェア（`PyMuPDF`, `PySide6`, `qtawesome` 等）のライセンス表記については [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) およびアプリ内の「ヘルプ → バージョン情報」を参照してください。
+
