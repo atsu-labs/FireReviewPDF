@@ -330,22 +330,26 @@ class TestFrpdfPackageWorkflow:
             zf.writestr(PROJECT_JSON_ENTRY, json.dumps(DrawingModel().to_dict()))
             zf.writestr(BACKGROUND_PDF_ENTRY, b"corrupted")
 
+        from firereview import __version__
+
+        base_title = f"FireReviewPDF v{__version__}"
+
         # 1) クリーンな A.frpdf を読み込み -> クリーンな B.frpdf へ切替
         monkeypatch.setattr(
             QFileDialog, "getOpenFileName", lambda *args, **kwargs: (pkg_a, PROJECT_FILE_FILTER)
         )
         window.load_project()
-        assert window.windowTitle() == "FireReviewPDF - A.frpdf"
+        assert window.windowTitle() == f"{base_title} - A.frpdf"
 
         monkeypatch.setattr(
             QFileDialog, "getOpenFileName", lambda *args, **kwargs: (pkg_b, PROJECT_FILE_FILTER)
         )
         window.load_project()
-        assert window.windowTitle() == "FireReviewPDF - B.frpdf"
+        assert window.windowTitle() == f"{base_title} - B.frpdf"
 
         # 2) is_dirty=True の状態から Discard を選んで破損 C.frpdf を代替PDFで復旧
         window.set_dirty(True)
-        assert window.windowTitle() == "FireReviewPDF - B.frpdf *"
+        assert window.windowTitle() == f"{base_title} - B.frpdf *"
         monkeypatch.setattr(QMessageBox, "question", lambda *args, **kwargs: QMessageBox.Discard)
         dialogs = iter(
             [
@@ -356,11 +360,11 @@ class TestFrpdfPackageWorkflow:
         monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args, **kwargs: next(dialogs))
         window.load_project()
         assert window.is_dirty is True
-        assert window.windowTitle() == "FireReviewPDF - C.frpdf *"
+        assert window.windowTitle() == f"{base_title} - C.frpdf *"
 
         # 3) クリーン状態にしてから save_project_as() で別名保存
         assert window.save_project() is True
-        assert window.windowTitle() == "FireReviewPDF - C.frpdf"
+        assert window.windowTitle() == f"{base_title} - C.frpdf"
         renamed_pkg = str(tmp_path / "renamed.frpdf")
         monkeypatch.setattr(
             QFileDialog,
@@ -368,7 +372,7 @@ class TestFrpdfPackageWorkflow:
             lambda *args, **kwargs: (renamed_pkg, PROJECT_FILE_FILTER),
         )
         assert window.save_project_as() is True
-        assert window.windowTitle() == "FireReviewPDF - renamed.frpdf"
+        assert window.windowTitle() == f"{base_title} - renamed.frpdf"
 
     def test_save_project_as_auto_extension_confirms_overwrite_when_existing(
         self, window, tmp_path, monkeypatch
