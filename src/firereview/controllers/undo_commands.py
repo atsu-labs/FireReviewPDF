@@ -453,3 +453,40 @@ class BatchAddCommand(QUndoCommand):
             self.controller._remove_annotation_internal(ann.id)
 
         _sync_canvas_selection(self.controller)
+
+
+class ReorderAnnotationsCommand(QUndoCommand):
+    """図形オブジェクトの重なり順（Z-order）変更の履歴コマンド"""
+
+    def __init__(
+        self,
+        controller,
+        page_num: int,
+        old_order: List[str],
+        new_order: List[str],
+        description: str = "重なり順の変更",
+    ):
+        super().__init__(description)
+        self.controller = controller
+        self.page_num = page_num
+        # 背面→前面の ID リスト
+        self.old_order = list(old_order)
+        self.new_order = list(new_order)
+        self._first_redo = True
+
+    def redo(self):
+        first = self._first_redo
+        self._first_redo = False
+        self.controller._apply_shape_order(
+            self.page_num,
+            self.new_order,
+            ensure_page=not first,
+        )
+
+    def undo(self):
+        self.controller._apply_shape_order(
+            self.page_num,
+            self.old_order,
+            ensure_page=True,
+        )
+

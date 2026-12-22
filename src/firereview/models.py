@@ -1,6 +1,9 @@
 import math
 import uuid
 
+# 「図形」タブ・重なり順変更の対象となる注釈タイプ（マーカー・凡例は除外）
+SHAPE_TYPES = ("line", "polyline", "polygon", "cloud", "circle", "arc", "text")
+
 class DrawingModel:
     def __init__(self):
         self.scale_factor = 1.0  # mm per pixel
@@ -74,6 +77,49 @@ class DrawingModel:
         pixel_area = abs(area) / 2.0
         sf = self.scale_factor if scale_factor is None else scale_factor
         return pixel_area * (sf ** 2)
+
+    def get_page_shape_ids(self, page_num: int) -> list:
+        """指定ページの図形・テキスト注釈ID一覧を背面→前面順で返す"""
+        return [
+            ann.id
+            for ann in self.annotations
+            if ann.page_num == page_num and ann.type in SHAPE_TYPES
+        ]
+
+    def reorder_page_shapes(self, page_num: int, ordered_shape_ids: list) -> bool:
+        """指定ページの図形・テキスト注釈を背面→前面順（ordered_shape_ids）に並び替える。
+        マーカー・凡例および他ページの注釈の位置は保持する。
+        順序が実際に変更された場合のみ True を返す。
+        """
+        shape_slots = [
+            idx
+            for idx, ann in enumerate(self.annotations)
+            if ann.page_num == page_num and ann.type in SHAPE_TYPES
+        ]
+        if len(shape_slots) <= 1:
+            return False
+
+        current_anns = {self.annotations[idx].id: self.annotations[idx] for idx in shape_slots}
+        current_order = [self.annotations[idx].id for idx in shape_slots]
+
+        # 指定順に含まれる有効なIDを先に並べ、欠落しているIDがあれば元の相対順で末尾に残す
+        new_order = []
+        seen = set()
+        for aid in ordered_shape_ids:
+            if aid in current_anns and aid not in seen:
+                new_order.append(aid)
+                seen.add(aid)
+        for aid in current_order:
+            if aid not in seen:
+                new_order.append(aid)
+                seen.add(aid)
+
+        if new_order == current_order:
+            return False
+
+        for slot_idx, aid in zip(shape_slots, new_order):
+            self.annotations[slot_idx] = current_anns[aid]
+        return True
 
     def to_dict(self):
         return {
