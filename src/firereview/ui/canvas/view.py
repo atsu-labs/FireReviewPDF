@@ -22,7 +22,7 @@ from firereview.services.units import (
     font_pt_to_pixel_size,
     pt_to_canvas_px,
 )
-from .items import CustomTextItem, VertexHandleItem, CloudItem
+from .items import CustomTextItem, VertexHandleItem, CloudItem, MarkerItem, LegendItem
 from .utils import point_to_segment_distance, apply_angle_snap
 from .enums import ToolMode
 
@@ -50,6 +50,7 @@ class PDFCanvas(QGraphicsView):
     request_copy = Signal(list) # list of ids
     request_cut = Signal(list) # list of ids
     request_paste_at = Signal(QPointF) # scene_pos
+    request_reorder = Signal(str, str) # item_id, action ("bring_to_front", "bring_forward", "send_backward", "send_to_back")
     request_tool_change = Signal(int) # next_mode
     zoom_changed = Signal(float)  # 現在のキャンバス拡大率（1.0 = 等倍）
     
@@ -2018,6 +2019,32 @@ class PDFCanvas(QGraphicsView):
         menu.addAction(delete_action)
         menu.exec(global_pos)
 
+    def _is_reorderable_item(self, item_id) -> bool:
+        """重なり順変更の対象（マーカー・凡例以外の図形・テキスト）かを判定する"""
+        item = self.annotation_items.get(item_id) if isinstance(self.annotation_items, dict) else None
+        if item is None:
+            return False
+        if isinstance(item, (MarkerItem, LegendItem)):
+            return False
+        return True
+
+    def _get_reorder_availability(self, item_id) -> tuple[bool, bool]:
+        """重なり順変更メニューの有効状態 (前面へ可, 背面へ可) を返す"""
+        if not isinstance(self.annotation_items, dict):
+            return False, False
+        target = self.annotation_items.get(item_id)
+        if target is None or isinstance(target, (MarkerItem, LegendItem)):
+            return False, False
+        z_values = [
+            it.zValue()
+            for it in self.annotation_items.values()
+            if it is not None and not isinstance(it, (MarkerItem, LegendItem))
+        ]
+        if len(z_values) <= 1:
+            return False, False
+        target_z = target.zValue()
+        return target_z < max(z_values), target_z > min(z_values)
+
     def _show_object_context_menu(self, global_pos, item_id):
         menu = QMenu(self)
         if not self.active_edit_mode and not self.editing_label_item_id:
@@ -2030,6 +2057,39 @@ class PDFCanvas(QGraphicsView):
             menu.addAction(cut_action)
 
             menu.addSeparator()
+
+            if self._is_reorderable_item(item_id):
+                can_forward, can_backward = self._get_reorder_availability(item_id)
+
+                bring_front_action = QAction("⬆️ 最前面へ移動", self)
+                bring_front_action.setEnabled(can_forward)
+                bring_front_action.triggered.connect(
+                    lambda _checked=False, iid=item_id: self.request_reorder.emit(iid, "bring_to_front")
+                )
+                menu.addAction(bring_front_action)
+
+                bring_fwd_action = QAction("↑ 前面へ", self)
+                bring_fwd_action.setEnabled(can_forward)
+                bring_fwd_action.triggered.connect(
+                    lambda _checked=False, iid=item_id: self.request_reorder.emit(iid, "bring_forward")
+                )
+                menu.addAction(bring_fwd_action)
+
+                send_bwd_action = QAction("↓ 背面へ", self)
+                send_bwd_action.setEnabled(can_backward)
+                send_bwd_action.triggered.connect(
+                    lambda _checked=False, iid=item_id: self.request_reorder.emit(iid, "send_backward")
+                )
+                menu.addAction(send_bwd_action)
+
+                send_back_action = QAction("⬇️ 最背面へ移動", self)
+                send_back_action.setEnabled(can_backward)
+                send_back_action.triggered.connect(
+                    lambda _checked=False, iid=item_id: self.request_reorder.emit(iid, "send_to_back")
+                )
+                menu.addAction(send_back_action)
+
+                menu.addSeparator()
 
         if self._find_editable_node_target(item_id)[0] is not None:
             edit_action = QAction("📐 頂点を編集", self)
