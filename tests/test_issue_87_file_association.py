@@ -170,7 +170,7 @@ class TestFileAssociationService:
         assert len(notify_calls) == 1
         assert fake_winreg.keys[EXT_KEY_PATH][""] == PROG_ID
         assert fake_winreg.keys[PROG_KEY_PATH][""] == PROG_DESCRIPTION
-        assert fake_winreg.keys[DEFAULT_ICON_KEY_PATH][""] == f'"{exe_path}",0'
+        assert fake_winreg.keys[DEFAULT_ICON_KEY_PATH][""] == f'"{exe_path}",1'
         assert fake_winreg.keys[SHELL_OPEN_COMMAND_KEY_PATH][""] == f'"{exe_path}" "%1"'
 
         assert registered.state == AssociationState.REGISTERED
@@ -339,7 +339,7 @@ class TestFileAssociationService:
         )
         registered = svc.register()
         assert registered.state == AssociationState.REGISTERED
-        assert fake_winreg.keys[DEFAULT_ICON_KEY_PATH][""] == f'"{normalized_exe}",0'
+        assert fake_winreg.keys[DEFAULT_ICON_KEY_PATH][""] == f'"{normalized_exe}",1'
         assert fake_winreg.keys[SHELL_OPEN_COMMAND_KEY_PATH][""] == f'"{normalized_exe}" "%1"'
 
         # shell\open\command が空白のみの場合は不完全な関連付けとして検出すること
