@@ -10,6 +10,7 @@ from firereview.main_window import MainWindow
 from firereview.ui.canvas import ToolMode
 from firereview.ui.canvas.items import CustomTextItem
 from firereview.ui.panels.property_panel import PropertyPanel
+from firereview.ui.preferences_dialog import PreferencesDialog
 
 
 @pytest.fixture(autouse=True)
@@ -18,6 +19,7 @@ def prevent_modal_dialogs(monkeypatch):
     monkeypatch.setattr(QMessageBox, "information", lambda *args, **kwargs: QMessageBox.Ok)
     monkeypatch.setattr(QMessageBox, "warning", lambda *args, **kwargs: QMessageBox.Ok)
     monkeypatch.setattr(QMessageBox, "critical", lambda *args, **kwargs: QMessageBox.Ok)
+    monkeypatch.setattr(QMessageBox, "exec", lambda self: QMessageBox.Cancel)
 
 
 @pytest.fixture
@@ -246,13 +248,24 @@ class TestIssue142CalcToggleButton:
         assert panel.label_edit_btn.isHidden() is True
 
     def test_uncalibrated_toggle_on_reverts_and_warns(self, qtbot, window, monkeypatch):
-        """未キャリブレーション状態でONにするとトグルがOFFに戻り警告が表示されること"""
+        """未キャリブレーション状態でONにすると先にトグルがOFFに戻り、警告からキャリブレーションを開けること"""
         warnings = []
-        monkeypatch.setattr(
-            QMessageBox,
-            "warning",
-            lambda *args, **kwargs: warnings.append(args) or QMessageBox.Ok,
-        )
+        opened_tabs = []
+
+        def fake_msg_exec(msg_box):
+            warnings.append((msg_box.text(), window.prop_panel.calc_btn.isChecked()))
+            for btn in msg_box.buttons():
+                if btn.text() == "キャリブレーションを開く":
+                    monkeypatch.setattr(msg_box, "clickedButton", lambda b=btn: b)
+                    break
+            return 0
+
+        def fake_pref_exec(dlg):
+            opened_tabs.append(dlg.tabs.currentIndex())
+            return 0
+
+        monkeypatch.setattr(QMessageBox, "exec", fake_msg_exec)
+        monkeypatch.setattr(PreferencesDialog, "exec", fake_pref_exec)
 
         # キャリブレーション情報をクリア
         window.model.page_calibrations.clear()
@@ -268,7 +281,10 @@ class TestIssue142CalcToggleButton:
         qtbot.wait(20)
 
         assert len(warnings) == 1
-        assert "キャリブレーション" in warnings[0][2]
+        assert "キャリブレーション" in warnings[0][0]
+        # 警告ダイアログ表示時点で既にトグルがOFFへ復帰していること
+        assert warnings[0][1] is False
+        assert opened_tabs == [PreferencesDialog.TAB_CALIBRATION]
         assert panel.calc_btn.isChecked() is False
         assert poly_ann.is_calculated is False
         assert poly_ann.text == ""

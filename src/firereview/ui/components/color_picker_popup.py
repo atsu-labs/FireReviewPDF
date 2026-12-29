@@ -5,22 +5,11 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, Signal, QPoint
 from PySide6.QtGui import QColor
 
+from firereview.models import DEFAULT_SHAPE_COLOR, MARKER_PALETTE_COLORS
+
 
 # 頻出する標準12色（マーカーパレット10色＋白・黒）
-STANDARD_PALETTE_COLORS = [
-    "#ff1744",  # 赤
-    "#2979ff",  # 青
-    "#00e676",  # 緑
-    "#ffd600",  # 黄
-    "#ff9100",  # 橙
-    "#f50057",  # ピンク
-    "#d500f9",  # 紫
-    "#8d6e63",  # 茶
-    "#00e5ff",  # 水色
-    "#aeea00",  # 黄緑
-    "#ffffff",  # 白
-    "#000000",  # 黒
-]
+STANDARD_PALETTE_COLORS = [*MARKER_PALETTE_COLORS, "#ffffff", "#000000"]
 
 # セッション間で共有される最近使った色の履歴（最大5色）
 _RECENT_COLORS_HISTORY = []
@@ -200,7 +189,7 @@ class ColorPickerPopup(QWidget):
 
     def _on_custom_color_clicked(self):
         self.hide()
-        initial = QColor(self.current_color) if self.current_color else QColor("#7c4dff")
+        initial = QColor(self.current_color) if self.current_color else QColor(DEFAULT_SHAPE_COLOR)
         color = QColorDialog.getColor(initial, self.parent())
         if color.isValid():
             hex_color = color.name()

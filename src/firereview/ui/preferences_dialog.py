@@ -15,6 +15,10 @@ from ..services.file_association import (
 
 
 class PreferencesDialog(QDialog):
+    TAB_GENERAL = 0
+    TAB_CALIBRATION = 1
+    TAB_ASSOCIATION = 2
+
     trigger_canvas_calibration = Signal(bool)  # True = all pages, False = current page only
     settings_updated = Signal()
 
@@ -26,6 +30,7 @@ class PreferencesDialog(QDialog):
         total_pages,
         dpi=150.0,
         association_service=None,
+        initial_tab: int = TAB_GENERAL,
     ):
         super().__init__(parent)
         self.main_window = parent
@@ -34,6 +39,7 @@ class PreferencesDialog(QDialog):
         self.total_pages = total_pages
         self.dpi = dpi
         self.association_service = association_service or FileAssociationService()
+        self._initial_tab = initial_tab
 
         self.selected_unit = self.model.unit
 
@@ -131,6 +137,12 @@ class PreferencesDialog(QDialog):
         self.tabs.addTab(self.tab_general, "全般（単位設定）")
         self.tabs.addTab(self.tab_calibration, "キャリブレーション")
         self.tabs.addTab(self.tab_association, "関連付け")
+        if (
+            isinstance(self._initial_tab, int)
+            and not isinstance(self._initial_tab, bool)
+            and 0 <= self._initial_tab < self.tabs.count()
+        ):
+            self.tabs.setCurrentIndex(self._initial_tab)
         layout.addWidget(self.tabs)
 
         # Standard dialog buttons (OK / Cancel)
