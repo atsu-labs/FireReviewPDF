@@ -6,9 +6,9 @@ from firereview.ui.canvas.enums import ToolMode
 class TestToolController:
     def test_default_values(self):
         tc = ToolController()
-        assert tc.current_shape_color == "#7c4dff"
+        assert tc.current_shape_color == "#2979ff"
         assert tc.current_line_width == 1.0
-        assert tc.current_fill_color == "#7c4dff"
+        assert tc.current_fill_color == "#2979ff"
         assert tc.current_fill_opacity == 30
         assert tc.current_marker_style == "square"
         assert tc.current_marker_color == "#ff1744"

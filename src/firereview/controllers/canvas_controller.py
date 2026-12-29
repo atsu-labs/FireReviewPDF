@@ -5,7 +5,13 @@ from PySide6.QtCore import QPointF
 from PySide6.QtGui import QUndoStack
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from firereview.models import Annotation, BaseAnnotation, SHAPE_TYPES, make_marker_name_key
+from firereview.models import (
+    Annotation,
+    BaseAnnotation,
+    DEFAULT_TEXT_COLOR,
+    SHAPE_TYPES,
+    make_marker_name_key,
+)
 from firereview.services.clipboard_service import ClipboardService
 from firereview.services.document_manager import DocumentManager
 from firereview.services.measurement_service import MeasurementService
@@ -316,7 +322,7 @@ class CanvasController:
                 fill_color=ann.fill_color,
                 center_marker=ann.center_marker, start_marker=ann.start_marker, end_marker=ann.end_marker,
                 has_border=getattr(ann, "has_border", False),
-                border_color=getattr(ann, "border_color", "#ff0000"),
+                border_color=getattr(ann, "border_color", DEFAULT_TEXT_COLOR),
                 border_width=getattr(ann, "border_width", 2),
                 has_leader=getattr(ann, "has_leader", False),
                 marker_style=getattr(ann, "marker_style", "square"),
@@ -342,7 +348,7 @@ class CanvasController:
                 fill_color=ann.fill_color,
                 center_marker=ann.center_marker, start_marker=ann.start_marker, end_marker=ann.end_marker,
                 has_border=getattr(ann, "has_border", False),
-                border_color=getattr(ann, "border_color", "#ff0000"),
+                border_color=getattr(ann, "border_color", DEFAULT_TEXT_COLOR),
                 border_width=getattr(ann, "border_width", 2),
                 has_leader=getattr(ann, "has_leader", False),
                 marker_style=getattr(ann, "marker_style", "square"),
@@ -1140,7 +1146,7 @@ class CanvasController:
                 font_family=ann.font_family, font_size=ann.font_size,
                 stroke_opacity=ann.stroke_opacity,
                 has_border=getattr(ann, "has_border", False),
-                border_color=getattr(ann, "border_color", "#ff0000"),
+                border_color=getattr(ann, "border_color", DEFAULT_TEXT_COLOR),
                 border_width=getattr(ann, "border_width", 2),
                 has_leader=getattr(ann, "has_leader", False),
                 leader_end_point=leader_end,

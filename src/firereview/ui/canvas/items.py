@@ -1,7 +1,11 @@
 from PySide6.QtWidgets import QGraphicsTextItem, QGraphicsEllipseItem, QGraphicsItem, QGraphicsLineItem, QGraphicsPathItem
 from PySide6.QtCore import Qt, Signal, QRectF, QPointF
 from PySide6.QtGui import QPen, QColor, QPainter, QPainterPath, QFont
-from firereview.models import resolve_marker_name
+from firereview.models import (
+    DEFAULT_MARKER_COLOR,
+    DEFAULT_TEXT_COLOR,
+    resolve_marker_name,
+)
 from firereview.services.units import pt_to_canvas_px
 from .utils import build_cloud_path
 
@@ -15,7 +19,7 @@ class CustomTextItem(QGraphicsTextItem):
         self.document().clearUndoRedoStacks()
         self._editing_initial_text = None
         self.has_border = False
-        self.border_color = QColor("#ff0000")
+        self.border_color = QColor(DEFAULT_TEXT_COLOR)
         self.border_width = 1.0
         
         self.has_leader = False
@@ -189,7 +193,7 @@ class VertexHandleItem(QGraphicsEllipseItem):
 
 
 class MarkerItem(QGraphicsItem):
-    def __init__(self, marker_style="square", color="#7c4dff", opacity=100, parent=None):
+    def __init__(self, marker_style="square", color=DEFAULT_MARKER_COLOR, opacity=100, parent=None):
         super().__init__(parent)
         self.marker_style = marker_style  # "square" or "check"
         self.color = QColor(color)
