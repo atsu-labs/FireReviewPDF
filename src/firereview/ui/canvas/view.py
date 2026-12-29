@@ -1381,6 +1381,47 @@ class PDFCanvas(QGraphicsView):
             item.setBrush(QColor(color))
             item.setData(2, "marker")
 
+    def _refresh_polyline_endpoint_markers(self, item, start_marker_type=None, end_marker_type=None):
+        """折れ線アイテムの子要素である始点・終点マーカーを現在のパスに合わせて再生成する"""
+        if not isinstance(item, QGraphicsPathItem) or item.data(4) == "arc" or isinstance(item, CloudItem):
+            return
+        start_type = (item.data(11) or "") if start_marker_type is None else (start_marker_type or "")
+        end_type = (item.data(12) or "") if end_marker_type is None else (end_marker_type or "")
+        for child in list(item.childItems()):
+            if child.data(2) == "marker":
+                child.setParentItem(None)
+                self.scene.removeItem(child)
+        if not (start_type or end_type):
+            return
+        path = item.path()
+        n = path.elementCount()
+        if n < 2:
+            return
+        color_str = item.pen().color().name() if hasattr(item, "pen") else "#7c4dff"
+        current_lw_pt = item.pen().widthF() * CANVAS_PX_TO_PT if hasattr(item, "pen") else 1.0
+        e0 = path.elementAt(0)
+        e1 = path.elementAt(1)
+        en = path.elementAt(n - 1)
+        en1 = path.elementAt(n - 2)
+        if start_type:
+            self._draw_endpoint_marker(
+                item,
+                QPointF(e0.x, e0.y),
+                QPointF(e1.x, e1.y),
+                start_type,
+                color_str,
+                line_width=current_lw_pt,
+            )
+        if end_type:
+            self._draw_endpoint_marker(
+                item,
+                QPointF(en.x, en.y),
+                QPointF(en1.x, en1.y),
+                end_type,
+                color_str,
+                line_width=current_lw_pt,
+            )
+
     def add_text_annotation(self, pos, text, color="black", item_id=None, font_family="BIZ UDゴシック", font_size=12, stroke_opacity=100,
                             has_border=False, border_color="#ff0000", border_width=1.0, has_leader=False, leader_end_point=None):
         txt_item = self._add_text_item(text, pos.x(), pos.y(), color, font_family, font_size)
@@ -1619,24 +1660,7 @@ class PDFCanvas(QGraphicsView):
                             item.setData(12, attrs["end_marker"] or "")
                         start_marker_type = attrs["start_marker"] if "start_marker" in attrs else (item.data(11) or "")
                         end_marker_type = attrs["end_marker"] if "end_marker" in attrs else (item.data(12) or "")
-                        for child in list(item.childItems()):
-                            if child.data(2) == "marker":
-                                child.setParentItem(None)
-                                self.scene.removeItem(child)
-                        if start_marker_type or end_marker_type:
-                            color_str = item.pen().color().name() if hasattr(item, 'pen') else "#7c4dff"
-                            current_lw_pt = item.pen().widthF() * CANVAS_PX_TO_PT if hasattr(item, 'pen') else 1.0
-                            path = item.path()
-                            n = path.elementCount()
-                            if n >= 2:
-                                e0 = path.elementAt(0)
-                                e1 = path.elementAt(1)
-                                en = path.elementAt(n - 1)
-                                en1 = path.elementAt(n - 2)
-                                if start_marker_type:
-                                    self._draw_endpoint_marker(item, QPointF(e0.x, e0.y), QPointF(e1.x, e1.y), start_marker_type, color_str, line_width=current_lw_pt)
-                                if end_marker_type:
-                                    self._draw_endpoint_marker(item, QPointF(en.x, en.y), QPointF(en1.x, en1.y), end_marker_type, color_str, line_width=current_lw_pt)
+                        self._refresh_polyline_endpoint_markers(item, start_marker_type, end_marker_type)
 
                 text_items = [item] if isinstance(item, QGraphicsTextItem) else [child for child in item.childItems() if isinstance(child, QGraphicsTextItem)]
 
@@ -1982,6 +2006,7 @@ class PDFCanvas(QGraphicsView):
                 path.lineTo(pt)
             item.setPath(path)
             self._update_child_label_positions(item)
+            self._refresh_polyline_endpoint_markers(item)
         elif isinstance(item, CustomTextItem):
             if len(points) >= 1:
                 item.setPos(points[0])
