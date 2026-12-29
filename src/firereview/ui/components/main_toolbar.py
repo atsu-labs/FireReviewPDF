@@ -10,6 +10,7 @@ class MainToolBar(QFrame):
     open_pdf_requested = Signal()
     save_project_requested = Signal()
     export_pdf_requested = Signal()
+    scale_status_clicked = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -95,7 +96,24 @@ class MainToolBar(QFrame):
         self.zoom_combo.lineEdit().returnPressed.connect(self._on_zoom_combo_changed)
         t_layout.addWidget(self.zoom_combo)
 
-        self.scale_status_label = QLabel("スケール: 未キャリブレーション")
+        self.scale_status_label = QPushButton("スケール: 未キャリブレーション")
+        self.scale_status_label.setObjectName("ScaleStatusBtn")
+        self.scale_status_label.setFlat(True)
+        self.scale_status_label.setCursor(Qt.PointingHandCursor)
+        self.scale_status_label.setToolTip("クリックしてキャリブレーション設定を開く")
+        # styles.py のグローバル QPushButton スタイルを上書きしてテキストリンク風に見せる
+        self.scale_status_label.setStyleSheet(
+            "QPushButton#ScaleStatusBtn {"
+            " background-color: transparent; border: none; padding: 2px 4px; color: #ffffff;"
+            " }"
+            "QPushButton#ScaleStatusBtn:hover {"
+            " color: #b39ddb; text-decoration: underline; background-color: transparent;"
+            " }"
+            "QPushButton#ScaleStatusBtn:pressed {"
+            " color: #9c70ff; background-color: transparent;"
+            " }"
+        )
+        self.scale_status_label.clicked.connect(self.scale_status_clicked.emit)
         t_layout.addWidget(self.scale_status_label)
 
         self.pdf_size_label = QLabel("サイズ: 不明")

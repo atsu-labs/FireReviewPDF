@@ -46,6 +46,7 @@ class CanvasController:
         go_to_page_fn: Optional[Callable[[int], None]] = None,
         undo_stack: Optional[QUndoStack] = None,
         parent_widget=None,
+        open_calibration_preferences_fn: Optional[Callable[[], None]] = None,
     ):
         self.canvas = canvas
         self.document_manager = document_manager
@@ -60,6 +61,7 @@ class CanvasController:
         self.go_to_page_fn = go_to_page_fn
         self.undo_stack = undo_stack if undo_stack is not None else QUndoStack()
         self.parent_widget = parent_widget
+        self.open_calibration_preferences_fn = open_calibration_preferences_fn
 
         self._tracked_model_id = id(self.document_manager.model)
         self._doc_clipboard_id = str(uuid.uuid4())
@@ -156,6 +158,22 @@ class CanvasController:
         ann.end_marker = self.tool_controller.current_end_marker
         self.undo_stack.push(AddCommand(self, ann, description="直線・折れ線の追加"))
 
+    def _warn_not_calibrated(self, message: str) -> None:
+        """未キャリブレーション警告を表示し、選択に応じて設定画面を開く"""
+        if not self.parent_widget:
+            return
+        msg_box = QMessageBox(self.parent_widget)
+        msg_box.setIcon(QMessageBox.Warning)
+        msg_box.setWindowTitle("警告")
+        msg_box.setText(message)
+        open_btn = msg_box.addButton("キャリブレーションを開く", QMessageBox.AcceptRole)
+        cancel_btn = msg_box.addButton("キャンセル", QMessageBox.RejectRole)
+        msg_box.setDefaultButton(open_btn)
+        msg_box.setEscapeButton(cancel_btn)
+        msg_box.exec()
+        if msg_box.clickedButton() is open_btn and self.open_calibration_preferences_fn:
+            self.open_calibration_preferences_fn()
+
     def on_circle_drag_complete(self, center, radius_px, spin_radius_val=None):
         current_scale_factor = self.get_current_scale_factor_fn()
         if radius_px < 3:
@@ -170,12 +188,9 @@ class CanvasController:
                     radius_mm = spin_radius_val
                 radius_px = radius_mm / current_scale_factor
             else:
-                if self.parent_widget:
-                    QMessageBox.warning(
-                        self.parent_widget,
-                        "警告",
-                        "半径を指定して円を描画するには、先にキャリブレーションを行ってください。",
-                    )
+                self._warn_not_calibrated(
+                    "半径を指定して円を描画するには、先にキャリブレーションを行ってください。"
+                )
                 return
 
         ann = self._create_annotation("circle", [center], real_value=0.0, text="")
@@ -975,12 +990,9 @@ class CanvasController:
 
     def on_calculate_requested(self, item_id: str):
         if not self.is_current_page_calibrated_fn():
-            if self.parent_widget:
-                QMessageBox.warning(
-                    self.parent_widget,
-                    "警告",
-                    "キャリブレーションが完了していません。先にキャリブレーションを行ってください。",
-                )
+            self._warn_not_calibrated(
+                "キャリブレーションが完了していません。先にキャリブレーションを行ってください。"
+            )
             return
         sf = self.get_current_scale_factor_fn()
         if sf <= 0:
