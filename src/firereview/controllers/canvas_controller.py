@@ -1161,7 +1161,7 @@ class CanvasController:
                 ann.points[0], item_id=ann.id,
                 font_family=getattr(ann, "font_family", "Arial"),
                 font_size=getattr(ann, "font_size", 12),
-                color=getattr(ann, "color", "#7c4dff"),
+                color=getattr(ann, "color", DEFAULT_TEXT_COLOR),
             )
             self.update_marker_summary()
 

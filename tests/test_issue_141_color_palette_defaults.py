@@ -133,6 +133,11 @@ class TestDefaultAnnotationColors:
         canvas.add_legend_annotation(QPointF(30, 30), item_id="legend_1")
         assert canvas.annotation_items["legend_1"].color == "#ff1744"
 
+        from firereview.ui.canvas.items import LegendItem
+
+        assert Annotation("legend").color == "#ff1744"
+        assert LegendItem(None).color == "#ff1744"
+
 
 class TestLegacyColorBackwardCompatibility:
     """保存済み旧カラーコードが from_dict() で上書きされず保持されることのテスト"""

@@ -250,7 +250,7 @@ class LegendItem(QGraphicsItem):
         
         self.font_family = "BIZ UDゴシック"
         self.font_size = 12
-        self.color = "#7c4dff"
+        self.color = DEFAULT_TEXT_COLOR
         
         self.setFlag(QGraphicsItem.ItemIsSelectable, True)
         self.setFlag(QGraphicsItem.ItemIsMovable, True)

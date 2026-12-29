@@ -404,6 +404,7 @@ class LegendAnnotation(Annotation):
 
     def __init__(self, type_name: str = "legend"):
         super().__init__(type_name)
+        self.color = DEFAULT_TEXT_COLOR
 
 
 ANNOTATION_REGISTRY = {
