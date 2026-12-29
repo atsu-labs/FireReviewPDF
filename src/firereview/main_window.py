@@ -1,8 +1,8 @@
 import os
 from PySide6.QtWidgets import (QApplication, QMainWindow, QFileDialog, 
-                             QLabel, QHBoxLayout, QWidget, QVBoxLayout, 
+                             QHBoxLayout, QWidget, QVBoxLayout, 
                              QInputDialog, QMessageBox, QPushButton, 
-                             QFrame, QDialog)
+                             QDialog)
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QShortcut, QKeySequence, QUndoStack
 import qtawesome as qta
@@ -395,23 +395,6 @@ class MainWindow(QMainWindow):
             parent_widget=self,
         )
         self.canvas.set_can_paste_provider(self.canvas_controller.can_paste)
-
-        # 5. Status Bar
-        self._setup_status_bar()
-
-    def _setup_status_bar(self):
-        status = QFrame()
-        status.setFixedHeight(25)
-        status.setStyleSheet("background-color: #151521; border-top: 1px solid #333344;")
-        s_layout = QHBoxLayout(status)
-        s_layout.setContentsMargins(10, 0, 10, 0)
-        
-        self.coord_label = QLabel("X: 0.0px  Y: 0.0px")
-        self.coord_label.setStyleSheet("color: #888899; font-size: 10px;")
-        s_layout.addStretch()
-        s_layout.addWidget(self.coord_label)
-        
-        self.main_layout.addWidget(status)
 
     def apply_styles(self):
         self.setStyleSheet(GLOBAL_STYLE)
