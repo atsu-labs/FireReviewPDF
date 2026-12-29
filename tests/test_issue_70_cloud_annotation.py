@@ -33,7 +33,7 @@ class TestCloudModelAndPersistence:
         ann = Annotation("cloud")
         assert isinstance(ann, CloudAnnotation)
         assert ann.type == "cloud"
-        assert ann.color == "#ff0000"
+        assert ann.color == "#ff1744"
         assert ann.fill_color == ""
         assert ann.fill_opacity == 0
         assert ann.line_width == 1.0
@@ -42,7 +42,7 @@ class TestCloudModelAndPersistence:
         # Minimal dict without color / fill_opacity should preserve CloudAnnotation defaults
         partial = Annotation.from_dict({"type": "cloud", "points": [(0, 0), (50, 0), (50, 50)]})
         assert isinstance(partial, CloudAnnotation)
-        assert partial.color == "#ff0000"
+        assert partial.color == "#ff1744"
         assert partial.fill_opacity == 0
 
     def test_cloud_project_store_roundtrip(self, tmp_path):
@@ -255,20 +255,20 @@ class TestCloudCanvasAndTool:
             set_tool_fn=tool_ctrl.set_tool,
         )
 
-        # Standard shape defaults are purple (#7c4dff) and fill opacity 30%
+        # Standard shape defaults are blue (#2979ff) and fill opacity 30%
         tool_ctrl.set_tool(ToolMode.POLYGON_AREA)
-        assert canvas.current_shape_color == "#7c4dff"
+        assert canvas.current_shape_color == "#2979ff"
         assert canvas.current_fill_opacity == 30
 
-        # Switching to Cloud tool applies dedicated defaults (#ff0000, fill="", opacity=0%)
+        # Switching to Cloud tool applies dedicated defaults (#ff1744, fill="", opacity=0%)
         tool_ctrl.set_tool(ToolMode.DRAW_CLOUD)
-        assert canvas.current_shape_color == "#ff0000"
+        assert canvas.current_shape_color == "#ff1744"
         assert canvas.current_fill_color == ""
         assert canvas.current_fill_opacity == 0
 
-        # Switching back to Polygon restores purple (#7c4dff)
+        # Switching back to Polygon restores blue (#2979ff)
         tool_ctrl.set_tool(ToolMode.POLYGON_AREA)
-        assert canvas.current_shape_color == "#7c4dff"
+        assert canvas.current_shape_color == "#2979ff"
         assert canvas.current_fill_opacity == 30
 
         # Complete a cloud and select it
@@ -277,7 +277,7 @@ class TestCloudCanvasAndTool:
         assert len(doc_mgr.model.annotations) == 1
         cloud_ann = doc_mgr.model.annotations[0]
         assert cloud_ann.type == "cloud"
-        assert cloud_ann.color == "#ff0000"
+        assert cloud_ann.color == "#ff1744"
         assert cloud_ann.fill_opacity == 0
 
         canvas_ctrl.on_item_selected(cloud_ann.id)

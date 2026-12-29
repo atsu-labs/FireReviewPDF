@@ -1,6 +1,6 @@
 import fitz
 from PySide6.QtGui import QColor
-from firereview.models import resolve_marker_name
+from firereview.models import DEFAULT_TEXT_COLOR, resolve_marker_name
 from .base import BasePdfRenderer, PdfRenderContext
 
 
@@ -53,7 +53,7 @@ class LegendPdfRenderer(BasePdfRenderer):
         )
 
         # 4. タイトルの描画
-        t_color = QColor(ann.color or "#7c4dff")
+        t_color = QColor(ann.color or DEFAULT_TEXT_COLOR)
         t_rgb = (t_color.red() / 255.0, t_color.green() / 255.0, t_color.blue() / 255.0)
 
         t_fontsize = font_size * 0.9 * ctx.dpi_factor

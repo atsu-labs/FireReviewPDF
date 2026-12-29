@@ -6,6 +6,12 @@ from PySide6.QtWidgets import (QApplication, QGraphicsView, QGraphicsScene, QGra
 from PySide6.QtCore import Qt, Signal, QPointF, QRectF, QEvent, QTimer
 from PySide6.QtGui import QPainter, QPen, QColor, QPolygonF, QAction, QFont, QPainterPath, QBrush
 
+from firereview.models import (
+    DEFAULT_CLOUD_COLOR,
+    DEFAULT_MARKER_COLOR,
+    DEFAULT_SHAPE_COLOR,
+    DEFAULT_TEXT_COLOR,
+)
 from firereview.services.label_geometry import (
     FALLBACK_LABEL_Y_OFFSET,
     compute_arc_label_ref_pos,
@@ -112,7 +118,7 @@ class PDFCanvas(QGraphicsView):
         self.current_arc_show_radial_line = False
         
         # Shape default properties (used by drawing tools)
-        self.current_shape_color = "#7c4dff"
+        self.current_shape_color = DEFAULT_SHAPE_COLOR
         self.current_shape_line_width = 1.0
         self.current_fill_color = ""
         self.current_fill_opacity = 30
@@ -121,7 +127,7 @@ class PDFCanvas(QGraphicsView):
         # Text default properties
         self.current_text_font = "BIZ UDゴシック"
         self.current_text_size = 12
-        self.current_text_color = "#ff0000"
+        self.current_text_color = DEFAULT_TEXT_COLOR
         self.continuous_text_input = False
         self.editing_text_item = None
 
@@ -1083,7 +1089,7 @@ class PDFCanvas(QGraphicsView):
         if item_id:
             self.annotation_items[item_id] = line
 
-    def add_polyline_annotation(self, points, text="", color="#7c4dff", item_id=None, font_family="BIZ UDゴシック", font_size=12, line_width=1.0, stroke_opacity=100, start_marker="", end_marker="", label_offset=None):
+    def add_polyline_annotation(self, points, text="", color=DEFAULT_SHAPE_COLOR, item_id=None, font_family="BIZ UDゴシック", font_size=12, line_width=1.0, stroke_opacity=100, start_marker="", end_marker="", label_offset=None):
         if not points:
             return
         path = QPainterPath()
@@ -1175,7 +1181,7 @@ class PDFCanvas(QGraphicsView):
         if item_id:
             self.annotation_items[item_id] = poly
 
-    def add_cloud_annotation(self, points, color="#ff0000", item_id=None, line_width=1.0, stroke_opacity=100, fill_opacity=0, fill_color=""):
+    def add_cloud_annotation(self, points, color=DEFAULT_CLOUD_COLOR, item_id=None, line_width=1.0, stroke_opacity=100, fill_opacity=0, fill_color=""):
         if not points or len(points) < 3:
             return
         cloud = CloudItem(points)
@@ -1397,7 +1403,7 @@ class PDFCanvas(QGraphicsView):
         n = path.elementCount()
         if n < 2:
             return
-        color_str = item.pen().color().name() if hasattr(item, "pen") else "#7c4dff"
+        color_str = item.pen().color().name() if hasattr(item, "pen") else DEFAULT_SHAPE_COLOR
         current_lw_pt = item.pen().widthF() * CANVAS_PX_TO_PT if hasattr(item, "pen") else 1.0
         e0 = path.elementAt(0)
         e1 = path.elementAt(1)
@@ -1423,7 +1429,7 @@ class PDFCanvas(QGraphicsView):
             )
 
     def add_text_annotation(self, pos, text, color="black", item_id=None, font_family="BIZ UDゴシック", font_size=12, stroke_opacity=100,
-                            has_border=False, border_color="#ff0000", border_width=1.0, has_leader=False, leader_end_point=None):
+                            has_border=False, border_color=DEFAULT_TEXT_COLOR, border_width=1.0, has_leader=False, leader_end_point=None):
         txt_item = self._add_text_item(text, pos.x(), pos.y(), color, font_family, font_size)
         if txt_item:
             txt_item.setOpacity(stroke_opacity / 100.0)
@@ -1440,7 +1446,7 @@ class PDFCanvas(QGraphicsView):
                 txt_item.setFlag(QGraphicsItem.ItemIsMovable, interactive)
                 self.annotation_items[item_id] = txt_item
 
-    def add_marker_annotation(self, pos, marker_style="square", color="#7c4dff", stroke_opacity=100, item_id=None):
+    def add_marker_annotation(self, pos, marker_style="square", color=DEFAULT_MARKER_COLOR, stroke_opacity=100, item_id=None):
         from .items import MarkerItem
         item = MarkerItem(marker_style, color, stroke_opacity)
         item.setPos(pos)
@@ -1450,7 +1456,7 @@ class PDFCanvas(QGraphicsView):
             self.annotation_items[item_id] = item
         self.scene.addItem(item)
 
-    def add_legend_annotation(self, pos, item_id=None, font_family="BIZ UDゴシック", font_size=12, color="#7c4dff"):
+    def add_legend_annotation(self, pos, item_id=None, font_family="BIZ UDゴシック", font_size=12, color=DEFAULT_TEXT_COLOR):
         from .items import LegendItem
         item = LegendItem(self)
         item.font_family = font_family

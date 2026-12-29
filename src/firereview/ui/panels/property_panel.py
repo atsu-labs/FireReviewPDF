@@ -4,6 +4,11 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QLabel, QLineEdit,
                              QCheckBox, QScrollArea)
 from PySide6.QtCore import Signal, Qt
 from PySide6.QtGui import QColor, QFont
+from firereview.models import (
+    DEFAULT_SHAPE_COLOR,
+    DEFAULT_TEXT_COLOR,
+    MARKER_PALETTE_COLORS,
+)
 from ..components.color_picker_popup import ColorPickerPopup
 
 class PropertyPanel(QWidget):
@@ -21,9 +26,9 @@ class PropertyPanel(QWidget):
         self.current_item_id = None
         self.selected_item_ids = []
         self.current_item_type = None
-        self.current_color = "#7c4dff"
+        self.current_color = DEFAULT_SHAPE_COLOR
         self.current_fill_color = ""
-        self.current_border_color = "#ff0000"
+        self.current_border_color = DEFAULT_TEXT_COLOR
         self._block_signals = False
         self._start_marker_values = ["", "circle", "arrow"]
         self._end_marker_values = ["", "circle", "arrow"]
@@ -87,11 +92,13 @@ class PropertyPanel(QWidget):
         self.color_preview.setFixedSize(24, 24)
         self.color_preview.setCursor(Qt.PointingHandCursor)
         self.color_preview.setToolTip("クリックして色を選択")
-        self.color_preview.setStyleSheet("background-color: #7c4dff; border: 1px solid #666; border-radius: 4px;")
+        self.color_preview.setStyleSheet(
+            f"background-color: {DEFAULT_SHAPE_COLOR}; border: 1px solid #666; border-radius: 4px;"
+        )
         self.color_preview.mousePressEvent = lambda e: self._on_color_clicked()
         stroke_chip_layout.addWidget(self.color_preview)
 
-        self.color_hex_label = QLabel("#7C4DFF")
+        self.color_hex_label = QLabel(DEFAULT_SHAPE_COLOR.upper())
         self.color_hex_label.setCursor(Qt.PointingHandCursor)
         self.color_hex_label.setToolTip("クリックして色を選択")
         self.color_hex_label.setStyleSheet("color: #ffffff; font-family: monospace;")
@@ -340,9 +347,9 @@ class PropertyPanel(QWidget):
         color_layout.addWidget(QLabel("枠線カラー:"))
         self.bl_color_preview = QFrame()
         self.bl_color_preview.setFixedSize(20, 20)
-        self.bl_color_preview.setStyleSheet("background-color: #ff0000; border-radius: 4px;")
+        self.bl_color_preview.setStyleSheet(f"background-color: {DEFAULT_TEXT_COLOR}; border-radius: 4px;")
         color_layout.addWidget(self.bl_color_preview)
-        self.bl_color_hex_label = QLabel("#FF0000")
+        self.bl_color_hex_label = QLabel(DEFAULT_TEXT_COLOR.upper())
         self.bl_color_hex_label.setStyleSheet("color: #ffffff; font-family: monospace;")
         color_layout.addWidget(self.bl_color_hex_label)
         color_layout.addStretch()
@@ -392,7 +399,7 @@ class PropertyPanel(QWidget):
         from PySide6.QtWidgets import QButtonGroup
         self.anno_color_group = QButtonGroup(self)
         self.anno_color_group.setExclusive(True)
-        self.anno_palette_colors = ["#ff1744", "#2979ff", "#00e676", "#ffd600", "#ff9100", "#f50057", "#d500f9", "#8d6e63", "#00e5ff", "#aeea00"]
+        self.anno_palette_colors = list(MARKER_PALETTE_COLORS)
         self.anno_color_buttons = []
         
         for i, hex_color in enumerate(self.anno_palette_colors):
@@ -439,7 +446,7 @@ class PropertyPanel(QWidget):
         lbl.setStyleSheet("color: #888899; font-size: 11px; font-weight: bold; margin-top: 5px;")
         return lbl
 
-    def set_item_data(self, item_id, item_type, text, color_hex, font_family="Arial", font_size=12, line_width=2, stroke_opacity=100, fill_opacity=30, fill_color="", center_marker="", start_marker="", end_marker="", has_border=False, border_color="#ff0000", border_width=2, has_leader=False, marker_style="square", arc_span=30.0, show_radial_line=False):
+    def set_item_data(self, item_id, item_type, text, color_hex, font_family="Arial", font_size=12, line_width=2, stroke_opacity=100, fill_opacity=30, fill_color="", center_marker="", start_marker="", end_marker="", has_border=False, border_color=DEFAULT_TEXT_COLOR, border_width=2, has_leader=False, marker_style="square", arc_span=30.0, show_radial_line=False):
         self._block_signals = True
         self.current_item_id = item_id
         self.selected_item_ids = [item_id] if item_id else []
