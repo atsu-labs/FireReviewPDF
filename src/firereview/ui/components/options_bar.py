@@ -3,6 +3,12 @@ from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QWidget, QSpinBox,
                                  QFontComboBox, QColorDialog, QSlider)
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QFont
+from firereview.models import (
+    DEFAULT_MARKER_COLOR,
+    DEFAULT_SHAPE_COLOR,
+    DEFAULT_TEXT_COLOR,
+    MARKER_PALETTE_COLORS,
+)
 from ..canvas import ToolMode
 from .color_picker_popup import ColorPickerPopup
 
@@ -38,14 +44,14 @@ class ToolOptionsBar(QFrame):
         
         # State variables
         self.current_line_width = 1.0
-        self.current_shape_color = "#7c4dff"
-        self.current_fill_color = "#7c4dff"
+        self.current_shape_color = DEFAULT_SHAPE_COLOR
+        self.current_fill_color = DEFAULT_SHAPE_COLOR
         self.current_fill_opacity = 30
         self.is_color_linked = True
         self.current_text_font = "BIZ UDゴシック"
         self.current_text_size = 12
-        self.current_text_color = "#ff0000"
-        self.current_marker_color = "#ff1744"
+        self.current_text_color = DEFAULT_TEXT_COLOR
+        self.current_marker_color = DEFAULT_MARKER_COLOR
         self.unit = unit
 
         self._start_marker_values = ["", "circle", "arrow"]
@@ -252,7 +258,7 @@ class ToolOptionsBar(QFrame):
         from PySide6.QtWidgets import QButtonGroup
         self.color_group = QButtonGroup(self)
         self.color_group.setExclusive(True)
-        self.palette_colors = ["#ff1744", "#2979ff", "#00e676", "#ffd600", "#ff9100", "#f50057", "#d500f9", "#8d6e63", "#00e5ff", "#aeea00"]
+        self.palette_colors = list(MARKER_PALETTE_COLORS)
         self.color_buttons = []
         
         for i, hex_color in enumerate(self.palette_colors):

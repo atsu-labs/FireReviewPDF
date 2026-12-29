@@ -1,8 +1,8 @@
 import os
 from PySide6.QtWidgets import (QApplication, QMainWindow, QFileDialog, 
-                             QLabel, QHBoxLayout, QWidget, QVBoxLayout, 
+                             QHBoxLayout, QWidget, QVBoxLayout, 
                              QInputDialog, QMessageBox, QPushButton, 
-                             QFrame, QDialog)
+                             QDialog)
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QShortcut, QKeySequence, QUndoStack
 import qtawesome as qta
@@ -285,6 +285,7 @@ class MainWindow(QMainWindow):
         self.toolbar.open_pdf_requested.connect(self.open_pdf)
         self.toolbar.save_project_requested.connect(self.save_project)
         self.toolbar.export_pdf_requested.connect(self.export_pdf)
+        self.toolbar.scale_status_clicked.connect(self._open_calibration_preferences)
         self.main_layout.addWidget(self.toolbar)
 
         # 3. Tool Options Bar
@@ -402,25 +403,9 @@ class MainWindow(QMainWindow):
             go_to_page_fn=self.go_to_page,
             undo_stack=self.undo_stack,
             parent_widget=self,
+            open_calibration_preferences_fn=self._open_calibration_preferences,
         )
         self.canvas.set_can_paste_provider(self.canvas_controller.can_paste)
-
-        # 5. Status Bar
-        self._setup_status_bar()
-
-    def _setup_status_bar(self):
-        status = QFrame()
-        status.setFixedHeight(25)
-        status.setStyleSheet("background-color: #151521; border-top: 1px solid #333344;")
-        s_layout = QHBoxLayout(status)
-        s_layout.setContentsMargins(10, 0, 10, 0)
-        
-        self.coord_label = QLabel("X: 0.0px  Y: 0.0px")
-        self.coord_label.setStyleSheet("color: #888899; font-size: 10px;")
-        s_layout.addStretch()
-        s_layout.addWidget(self.coord_label)
-        
-        self.main_layout.addWidget(status)
 
     def apply_styles(self):
         self.setStyleSheet(GLOBAL_STYLE)
@@ -869,14 +854,29 @@ class MainWindow(QMainWindow):
     def _on_settings_clicked(self):
         self._open_preferences_dialog()
 
-    def _open_preferences_dialog(self):
+    def _open_preferences_dialog(self, initial_tab: int = PreferencesDialog.TAB_GENERAL):
+        tab_index = (
+            initial_tab
+            if isinstance(initial_tab, int) and not isinstance(initial_tab, bool)
+            else PreferencesDialog.TAB_GENERAL
+        )
+        if getattr(self, "_pref_dialog_active", False) and getattr(self, "pref_dialog", None):
+            if 0 <= tab_index < self.pref_dialog.tabs.count():
+                self.pref_dialog.tabs.setCurrentIndex(tab_index)
+            if hasattr(self.pref_dialog, "update_status_display"):
+                self.pref_dialog.update_status_display()
+            self.pref_dialog.show()
+            self.pref_dialog.raise_()
+            self.pref_dialog.activateWindow()
+            return
         total_pages = self.pdf_handler.get_page_count() if self.pdf_handler else 1
         self.pref_dialog = PreferencesDialog(
             self,
             self.model,
             self.current_page,
             total_pages,
-            dpi=self.PDF_RENDER_DPI
+            dpi=self.PDF_RENDER_DPI,
+            initial_tab=tab_index,
         )
         self.pref_dialog.trigger_canvas_calibration.connect(self._on_pref_canvas_calibration_triggered)
         self.pref_dialog.settings_updated.connect(self._on_pref_settings_updated)
@@ -884,6 +884,10 @@ class MainWindow(QMainWindow):
         self._pref_dialog_active = True
         self.pref_dialog.exec()
         self._pref_dialog_active = False
+
+    def _open_calibration_preferences(self):
+        """環境設定ダイアログのキャリブレーションタブを直接開く"""
+        self._open_preferences_dialog(initial_tab=PreferencesDialog.TAB_CALIBRATION)
 
     def _on_pref_canvas_calibration_triggered(self, all_pages):
         self._calib_all_pages_from_prefs = all_pages
@@ -999,8 +1003,8 @@ class MainWindow(QMainWindow):
     def on_reorder_item(self, item_id: str, action: str):
         self.canvas_controller.on_reorder_item(item_id, action)
 
-    def on_calculate_requested(self, item_id):
-        self.canvas_controller.on_calculate_requested(item_id)
+    def on_calculate_requested(self, item_id, enabled=None):
+        self.canvas_controller.on_calculate_requested(item_id, enabled=enabled)
 
     def on_request_tool_change(self, mode):
         self.set_tool(mode, None)

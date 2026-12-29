@@ -1,5 +1,6 @@
 import fitz
 from PySide6.QtGui import QColor
+from firereview.models import DEFAULT_TEXT_COLOR
 from .base import BasePdfRenderer, PdfRenderContext
 from .fonts import get_font_object
 
@@ -56,7 +57,7 @@ class TextPdfRenderer(BasePdfRenderer):
                 )
 
         if has_border or has_leader:
-            b_color_value = QColor(getattr(ann, "border_color", "#ff0000"))
+            b_color_value = QColor(getattr(ann, "border_color", DEFAULT_TEXT_COLOR))
             b_color = (
                 b_color_value.red() / 255.0,
                 b_color_value.green() / 255.0,

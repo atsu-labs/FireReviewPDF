@@ -5,7 +5,13 @@ from PySide6.QtCore import QPointF
 from PySide6.QtGui import QUndoStack
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from firereview.models import Annotation, BaseAnnotation, SHAPE_TYPES, make_marker_name_key
+from firereview.models import (
+    Annotation,
+    BaseAnnotation,
+    DEFAULT_TEXT_COLOR,
+    SHAPE_TYPES,
+    make_marker_name_key,
+)
 from firereview.services.clipboard_service import ClipboardService
 from firereview.services.document_manager import DocumentManager
 from firereview.services.measurement_service import MeasurementService
@@ -46,6 +52,7 @@ class CanvasController:
         go_to_page_fn: Optional[Callable[[int], None]] = None,
         undo_stack: Optional[QUndoStack] = None,
         parent_widget=None,
+        open_calibration_preferences_fn: Optional[Callable[[], None]] = None,
     ):
         self.canvas = canvas
         self.document_manager = document_manager
@@ -60,6 +67,7 @@ class CanvasController:
         self.go_to_page_fn = go_to_page_fn
         self.undo_stack = undo_stack if undo_stack is not None else QUndoStack()
         self.parent_widget = parent_widget
+        self.open_calibration_preferences_fn = open_calibration_preferences_fn
 
         self._tracked_model_id = id(self.document_manager.model)
         self._doc_clipboard_id = str(uuid.uuid4())
@@ -156,6 +164,22 @@ class CanvasController:
         ann.end_marker = self.tool_controller.current_end_marker
         self.undo_stack.push(AddCommand(self, ann, description="直線・折れ線の追加"))
 
+    def _warn_not_calibrated(self, message: str) -> None:
+        """未キャリブレーション警告を表示し、選択に応じて設定画面を開く"""
+        if not self.parent_widget:
+            return
+        msg_box = QMessageBox(self.parent_widget)
+        msg_box.setIcon(QMessageBox.Warning)
+        msg_box.setWindowTitle("警告")
+        msg_box.setText(message)
+        open_btn = msg_box.addButton("キャリブレーションを開く", QMessageBox.AcceptRole)
+        cancel_btn = msg_box.addButton("キャンセル", QMessageBox.RejectRole)
+        msg_box.setDefaultButton(open_btn)
+        msg_box.setEscapeButton(cancel_btn)
+        msg_box.exec()
+        if msg_box.clickedButton() is open_btn and self.open_calibration_preferences_fn:
+            self.open_calibration_preferences_fn()
+
     def on_circle_drag_complete(self, center, radius_px, spin_radius_val=None):
         current_scale_factor = self.get_current_scale_factor_fn()
         if radius_px < 3:
@@ -170,12 +194,9 @@ class CanvasController:
                     radius_mm = spin_radius_val
                 radius_px = radius_mm / current_scale_factor
             else:
-                if self.parent_widget:
-                    QMessageBox.warning(
-                        self.parent_widget,
-                        "警告",
-                        "半径を指定して円を描画するには、先にキャリブレーションを行ってください。",
-                    )
+                self._warn_not_calibrated(
+                    "半径を指定して円を描画するには、先にキャリブレーションを行ってください。"
+                )
                 return
 
         ann = self._create_annotation("circle", [center], real_value=0.0, text="")
@@ -316,12 +337,13 @@ class CanvasController:
                 fill_color=ann.fill_color,
                 center_marker=ann.center_marker, start_marker=ann.start_marker, end_marker=ann.end_marker,
                 has_border=getattr(ann, "has_border", False),
-                border_color=getattr(ann, "border_color", "#ff0000"),
+                border_color=getattr(ann, "border_color", DEFAULT_TEXT_COLOR),
                 border_width=getattr(ann, "border_width", 2),
                 has_leader=getattr(ann, "has_leader", False),
                 marker_style=getattr(ann, "marker_style", "square"),
                 arc_span=getattr(ann, "arc_span", 30.0),
                 show_radial_line=getattr(ann, "show_radial_line", False),
+                is_calculated=getattr(ann, "is_calculated", False),
             )
             if getattr(self.canvas, "editing_node_item_id", None) == ann.id and hasattr(
                 self.prop_panel, "set_node_edit_active"
@@ -342,12 +364,13 @@ class CanvasController:
                 fill_color=ann.fill_color,
                 center_marker=ann.center_marker, start_marker=ann.start_marker, end_marker=ann.end_marker,
                 has_border=getattr(ann, "has_border", False),
-                border_color=getattr(ann, "border_color", "#ff0000"),
+                border_color=getattr(ann, "border_color", DEFAULT_TEXT_COLOR),
                 border_width=getattr(ann, "border_width", 2),
                 has_leader=getattr(ann, "has_leader", False),
                 marker_style=getattr(ann, "marker_style", "square"),
                 arc_span=getattr(ann, "arc_span", 30.0),
                 show_radial_line=getattr(ann, "show_radial_line", False),
+                is_calculated=getattr(ann, "is_calculated", False),
             )
             self.navigator.set_selected_object(item_id)
             if getattr(self.canvas, "editing_node_item_id", None) == ann.id and hasattr(
@@ -973,20 +996,50 @@ class CanvasController:
 
         return clones
 
-    def on_calculate_requested(self, item_id: str):
-        if not self.is_current_page_calibrated_fn():
-            if self.parent_widget:
-                QMessageBox.warning(
-                    self.parent_widget,
-                    "警告",
-                    "キャリブレーションが完了していません。先にキャリブレーションを行ってください。",
+    def on_calculate_requested(self, item_id: str, enabled: Optional[bool] = None):
+        ann = self._find_annotation(item_id)
+        if not ann:
+            return
+        # 1引数呼び出し（既存テスト互換）では常にONとして扱う
+        target_enabled = True if enabled is None else bool(enabled)
+
+        if not target_enabled:
+            old_attrs = {
+                "is_calculated": ann.is_calculated,
+                "real_value": ann.real_value,
+                "text": ann.text,
+            }
+            new_attrs = {
+                "is_calculated": False,
+                "real_value": 0.0,
+                "text": "",
+            }
+            # label_offset は意図的に含めず、再表示時に元の位置へ復帰できるよう保持する
+            if old_attrs != new_attrs:
+                self.undo_stack.push(
+                    PropertyChangeCommand(
+                        self,
+                        item_id,
+                        old_attrs,
+                        new_attrs,
+                        allow_merge=False,
+                        description="計測値の非表示",
+                    )
                 )
+            self._refresh_prop_panel_if_selected(ann)
+            return
+
+        if not self.is_current_page_calibrated_fn():
+            if hasattr(self.prop_panel, "set_calculated_state"):
+                self.prop_panel.set_calculated_state(False)
+            self._warn_not_calibrated(
+                "キャリブレーションが完了していません。先にキャリブレーションを行ってください。"
+            )
             return
         sf = self.get_current_scale_factor_fn()
         if sf <= 0:
-            return
-        ann = self._find_annotation(item_id)
-        if not ann:
+            if hasattr(self.prop_panel, "set_calculated_state"):
+                self.prop_panel.set_calculated_state(False)
             return
 
         old_attrs = {
@@ -1140,7 +1193,7 @@ class CanvasController:
                 font_family=ann.font_family, font_size=ann.font_size,
                 stroke_opacity=ann.stroke_opacity,
                 has_border=getattr(ann, "has_border", False),
-                border_color=getattr(ann, "border_color", "#ff0000"),
+                border_color=getattr(ann, "border_color", DEFAULT_TEXT_COLOR),
                 border_width=getattr(ann, "border_width", 2),
                 has_leader=getattr(ann, "has_leader", False),
                 leader_end_point=leader_end,
@@ -1155,7 +1208,7 @@ class CanvasController:
                 ann.points[0], item_id=ann.id,
                 font_family=getattr(ann, "font_family", "Arial"),
                 font_size=getattr(ann, "font_size", 12),
-                color=getattr(ann, "color", "#7c4dff"),
+                color=getattr(ann, "color", DEFAULT_TEXT_COLOR),
             )
             self.update_marker_summary()
 
