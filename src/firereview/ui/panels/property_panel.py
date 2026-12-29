@@ -10,7 +10,7 @@ class PropertyPanel(QWidget):
     attribute_changed = Signal(str, dict) # id, {attr: value}
     delete_requested = Signal(str) # id
     delete_multiple_requested = Signal(list) # list of ids
-    calculate_requested = Signal(str) # id — triggers distance/area calculation
+    calculate_requested = Signal(str, bool) # id, enabled — 計測値の表示/非表示を切り替え
     node_edit_toggled = Signal(str, bool) # id, active
     label_edit_toggled = Signal(str, bool) # id, active
 
@@ -269,10 +269,14 @@ class PropertyPanel(QWidget):
         calc_layout = QVBoxLayout(self.calc_container)
         calc_layout.setContentsMargins(0, 0, 0, 0)
         calc_layout.addWidget(self._create_section_label("計測値"))
-        self.calc_btn = QPushButton("📐 計算する")
-        self.calc_btn.setStyleSheet("background-color: #2a2a3d; color: white; border: 1px solid #7c4dff; border-radius: 4px; padding: 5px;")
-        self.calc_btn.setToolTip("キャリブレーション済みの場合、距離/面積を計算してラベルに反映します")
-        self.calc_btn.clicked.connect(self._on_calc_clicked)
+        self.calc_btn = QPushButton("📐 計算値を表示")
+        self.calc_btn.setCheckable(True)
+        self.calc_btn.setStyleSheet(
+            "QPushButton { background-color: #2a2a3d; color: white; border: 1px solid #7c4dff; border-radius: 4px; padding: 5px; }"
+            "QPushButton:checked { background-color: #7c4dff; border: 1px solid #9c70ff; font-weight: bold; }"
+        )
+        self.calc_btn.setToolTip("ONにすると距離/面積を計算してラベル表示し、OFFで非表示にします")
+        self.calc_btn.toggled.connect(self._on_calc_toggled)
         calc_layout.addWidget(self.calc_btn)
         self.main_layout.addWidget(self.calc_container)
 
@@ -439,7 +443,7 @@ class PropertyPanel(QWidget):
         lbl.setStyleSheet("color: #888899; font-size: 11px; font-weight: bold; margin-top: 5px;")
         return lbl
 
-    def set_item_data(self, item_id, item_type, text, color_hex, font_family="Arial", font_size=12, line_width=2, stroke_opacity=100, fill_opacity=30, fill_color="", center_marker="", start_marker="", end_marker="", has_border=False, border_color="#ff0000", border_width=2, has_leader=False, marker_style="square", arc_span=30.0, show_radial_line=False):
+    def set_item_data(self, item_id, item_type, text, color_hex, font_family="Arial", font_size=12, line_width=2, stroke_opacity=100, fill_opacity=30, fill_color="", center_marker="", start_marker="", end_marker="", has_border=False, border_color="#ff0000", border_width=2, has_leader=False, marker_style="square", arc_span=30.0, show_radial_line=False, is_calculated=False):
         self._block_signals = True
         self.current_item_id = item_id
         self.selected_item_ids = [item_id] if item_id else []
@@ -470,6 +474,7 @@ class PropertyPanel(QWidget):
         self.fill_color_widget.setVisible(has_fill)
         self.arc_container.setVisible(is_arc)
         self.calc_container.setVisible(can_calc)
+        self.set_calculated_state(is_calculated)
         self.text_container.setVisible((is_text or has_label) and not is_marker)
         self.label_edit_btn.setVisible(can_edit_label)
         self.node_edit_container.setVisible(is_node_editable and not is_marker)
@@ -590,6 +595,7 @@ class PropertyPanel(QWidget):
         self.line_container.setVisible(False)
         self.arc_container.setVisible(False)
         self.calc_container.setVisible(False)
+        self.set_calculated_state(False)
         self.node_edit_container.setVisible(False)
         self.text_container.setVisible(False)
         self.border_leader_container.setVisible(False)
@@ -626,6 +632,7 @@ class PropertyPanel(QWidget):
         self.line_container.setVisible(False)
         self.arc_container.setVisible(False)
         self.calc_container.setVisible(False)
+        self.set_calculated_state(False)
         self.node_edit_container.setVisible(False)
         self.text_container.setVisible(False)
         self.label_edit_btn.setVisible(False)
@@ -787,9 +794,15 @@ class PropertyPanel(QWidget):
         if not self._block_signals and self.current_item_id:
             self.attribute_changed.emit(self.current_item_id, {"center_marker": self._center_marker_values[index]})
 
-    def _on_calc_clicked(self):
-        if self.current_item_id:
-            self.calculate_requested.emit(self.current_item_id)
+    def _on_calc_toggled(self, checked: bool):
+        if not self._block_signals and self.current_item_id:
+            self.calculate_requested.emit(self.current_item_id, checked)
+
+    def set_calculated_state(self, active: bool):
+        """シグナルを発火せずに計算表示トグルの状態を同期する"""
+        self.calc_btn.blockSignals(True)
+        self.calc_btn.setChecked(bool(active))
+        self.calc_btn.blockSignals(False)
 
     def _on_delete_clicked(self):
         if len(self.selected_item_ids) > 1:
