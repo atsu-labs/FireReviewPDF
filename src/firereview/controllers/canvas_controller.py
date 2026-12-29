@@ -343,6 +343,7 @@ class CanvasController:
                 marker_style=getattr(ann, "marker_style", "square"),
                 arc_span=getattr(ann, "arc_span", 30.0),
                 show_radial_line=getattr(ann, "show_radial_line", False),
+                is_calculated=getattr(ann, "is_calculated", False),
             )
             if getattr(self.canvas, "editing_node_item_id", None) == ann.id and hasattr(
                 self.prop_panel, "set_node_edit_active"
@@ -369,6 +370,7 @@ class CanvasController:
                 marker_style=getattr(ann, "marker_style", "square"),
                 arc_span=getattr(ann, "arc_span", 30.0),
                 show_radial_line=getattr(ann, "show_radial_line", False),
+                is_calculated=getattr(ann, "is_calculated", False),
             )
             self.navigator.set_selected_object(item_id)
             if getattr(self.canvas, "editing_node_item_id", None) == ann.id and hasattr(
@@ -994,17 +996,50 @@ class CanvasController:
 
         return clones
 
-    def on_calculate_requested(self, item_id: str):
+    def on_calculate_requested(self, item_id: str, enabled: Optional[bool] = None):
+        ann = self._find_annotation(item_id)
+        if not ann:
+            return
+        # 1引数呼び出し（既存テスト互換）では常にONとして扱う
+        target_enabled = True if enabled is None else bool(enabled)
+
+        if not target_enabled:
+            old_attrs = {
+                "is_calculated": ann.is_calculated,
+                "real_value": ann.real_value,
+                "text": ann.text,
+            }
+            new_attrs = {
+                "is_calculated": False,
+                "real_value": 0.0,
+                "text": "",
+            }
+            # label_offset は意図的に含めず、再表示時に元の位置へ復帰できるよう保持する
+            if old_attrs != new_attrs:
+                self.undo_stack.push(
+                    PropertyChangeCommand(
+                        self,
+                        item_id,
+                        old_attrs,
+                        new_attrs,
+                        allow_merge=False,
+                        description="計測値の非表示",
+                    )
+                )
+            self._refresh_prop_panel_if_selected(ann)
+            return
+
         if not self.is_current_page_calibrated_fn():
+            if hasattr(self.prop_panel, "set_calculated_state"):
+                self.prop_panel.set_calculated_state(False)
             self._warn_not_calibrated(
                 "キャリブレーションが完了していません。先にキャリブレーションを行ってください。"
             )
             return
         sf = self.get_current_scale_factor_fn()
         if sf <= 0:
-            return
-        ann = self._find_annotation(item_id)
-        if not ann:
+            if hasattr(self.prop_panel, "set_calculated_state"):
+                self.prop_panel.set_calculated_state(False)
             return
 
         old_attrs = {

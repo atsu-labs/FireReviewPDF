@@ -994,8 +994,8 @@ class MainWindow(QMainWindow):
     def on_reorder_item(self, item_id: str, action: str):
         self.canvas_controller.on_reorder_item(item_id, action)
 
-    def on_calculate_requested(self, item_id):
-        self.canvas_controller.on_calculate_requested(item_id)
+    def on_calculate_requested(self, item_id, enabled=None):
+        self.canvas_controller.on_calculate_requested(item_id, enabled=enabled)
 
     def on_request_tool_change(self, mode):
         self.set_tool(mode, None)
