@@ -333,6 +333,7 @@ FireReviewPDF/
     ├── test_issue_124_context_menu_style.py
     ├── test_issue_125_shortcut_unification.py
     ├── test_issue_143_remove_dummy_statusbar.py
+    ├── test_issue_144_vertex_endpoint_markers.py
     ├── test_marker_legend_names.py
     ├── test_measurement_service.py
     ├── test_models.py
