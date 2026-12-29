@@ -1,10 +1,22 @@
 import math
 import uuid
 
+# マーカー・図形・テキストで共通利用する標準10色パレット
+MARKER_PALETTE_COLORS = (
+    "#ff1744", "#2979ff", "#00e676", "#ffd600", "#ff9100",
+    "#f06292", "#d500f9", "#8d6e63", "#00e5ff", "#aeea00",
+)
+DEFAULT_SHAPE_COLOR = "#2979ff"
+DEFAULT_TEXT_COLOR = "#ff1744"
+DEFAULT_CLOUD_COLOR = "#ff1744"
+DEFAULT_MARKER_COLOR = "#ff1744"
+
 DEFAULT_MARKER_COLOR_NAMES = {
     "#ff1744": "赤", "#2979ff": "青", "#00e676": "緑", "#ffd600": "黄",
-    "#ff9100": "橙", "#f50057": "桃", "#d500f9": "紫", "#8d6e63": "茶",
-    "#00e5ff": "水色", "#aeea00": "黄緑", "#7c4dff": "紫",
+    "#ff9100": "橙", "#f06292": "桃", "#d500f9": "紫", "#8d6e63": "茶",
+    "#00e5ff": "水色", "#aeea00": "黄緑",
+    # 旧カラーコード（既存プロジェクト後方互換用）
+    "#f50057": "桃", "#7c4dff": "紫",
 }
 
 
@@ -191,7 +203,7 @@ class BaseAnnotation:
     start_marker: str = ""
     end_marker: str = ""
     has_border: bool = False
-    border_color: str = "#ff0000"
+    border_color: str = DEFAULT_TEXT_COLOR
     border_width: float = 1.0
     has_leader: bool = False
     marker_style: str = "square"
@@ -203,7 +215,7 @@ class BaseAnnotation:
         self.id = str(uuid.uuid4())
         self.type = type_name
         self.points = []
-        self.color = "#7c4dff"
+        self.color = DEFAULT_SHAPE_COLOR
         self.fill_color = ""
         self.text = ""
         self.font_family = "BIZ UDゴシック"
@@ -242,7 +254,7 @@ class BaseAnnotation:
             "start_marker": getattr(self, "start_marker", ""),
             "end_marker": getattr(self, "end_marker", ""),
             "has_border": getattr(self, "has_border", False),
-            "border_color": getattr(self, "border_color", "#ff0000"),
+            "border_color": getattr(self, "border_color", DEFAULT_TEXT_COLOR),
             "border_width": getattr(self, "border_width", 1.0),
             "has_leader": getattr(self, "has_leader", False),
             "page_num": self.page_num,
@@ -335,7 +347,7 @@ class CloudAnnotation(Annotation):
 
     def __init__(self, type_name: str = "cloud"):
         super().__init__(type_name)
-        self.color = "#ff0000"
+        self.color = DEFAULT_CLOUD_COLOR
         self.fill_color = ""
         self.fill_opacity = 0
 
@@ -369,6 +381,7 @@ class MarkerAnnotation(Annotation):
 
     def __init__(self, type_name: str = "marker"):
         super().__init__(type_name)
+        self.color = DEFAULT_MARKER_COLOR
         self.marker_style: str = "square"
 
 
@@ -378,8 +391,9 @@ class TextAnnotation(Annotation):
 
     def __init__(self, type_name: str = "text"):
         super().__init__(type_name)
+        self.color = DEFAULT_TEXT_COLOR
         self.has_border: bool = False
-        self.border_color: str = "#ff0000"
+        self.border_color: str = DEFAULT_TEXT_COLOR
         self.border_width: float = 1.0
         self.has_leader: bool = False
 
@@ -390,6 +404,7 @@ class LegendAnnotation(Annotation):
 
     def __init__(self, type_name: str = "legend"):
         super().__init__(type_name)
+        self.color = DEFAULT_TEXT_COLOR
 
 
 ANNOTATION_REGISTRY = {

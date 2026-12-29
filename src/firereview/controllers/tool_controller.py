@@ -1,4 +1,10 @@
 from typing import Callable, Optional
+from firereview.models import (
+    DEFAULT_CLOUD_COLOR,
+    DEFAULT_MARKER_COLOR,
+    DEFAULT_SHAPE_COLOR,
+    DEFAULT_TEXT_COLOR,
+)
 from firereview.ui.canvas.enums import ToolMode
 
 
@@ -20,11 +26,11 @@ class ToolController:
         # Text defaults
         self.current_text_font = "BIZ UDゴシック"
         self.current_text_size = 12
-        self.current_text_color = "#ff0000"
+        self.current_text_color = DEFAULT_TEXT_COLOR
 
         # Shape tool defaults
-        self.current_shape_color = "#7c4dff"
-        self.current_fill_color = "#7c4dff"
+        self.current_shape_color = DEFAULT_SHAPE_COLOR
+        self.current_fill_color = DEFAULT_SHAPE_COLOR
         self.current_fill_opacity = 30
         self.is_color_linked = True
         self.current_line_width = 1.0
@@ -38,7 +44,7 @@ class ToolController:
         self.current_arc_show_radial_line = False
 
         # Cloud tool defaults (independent from measurement shapes)
-        self.current_cloud_color = "#ff0000"
+        self.current_cloud_color = DEFAULT_CLOUD_COLOR
         self.current_cloud_fill_color = ""
         self.current_cloud_fill_opacity = 0
         self.is_cloud_color_linked = False
@@ -46,7 +52,7 @@ class ToolController:
 
         # Marker defaults
         self.current_marker_style = "square"
-        self.current_marker_color = "#ff1744"
+        self.current_marker_color = DEFAULT_MARKER_COLOR
         self.current_marker_opacity = 70
 
         self.current_tool_mode = ToolMode.NONE

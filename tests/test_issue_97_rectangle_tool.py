@@ -377,7 +377,7 @@ class TestRectangleTool:
         window.tool_controller.on_options_fill_opacity_changed(45)
 
         window.set_tool(ToolMode.DRAW_CLOUD)
-        assert canvas.current_shape_color == "#ff0000"
+        assert canvas.current_shape_color == "#ff1744"
         assert canvas.current_fill_opacity == 0
 
         window.set_tool(ToolMode.DRAW_RECTANGLE_DRAG)

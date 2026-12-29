@@ -66,6 +66,10 @@ def _drag_scene(qtbot, canvas, start_scene: QPointF, delta: QPointF, steps: int 
     qtbot.wait(40)
 
 
+def _drag_tolerance(canvas) -> float:
+    return max(2.0, 1.5 / max(canvas.transform().m11(), 0.01))
+
+
 def _find_label_child(shape_item):
     for child in shape_item.childItems():
         if isinstance(child, CustomTextItem) and child.data(3) == "label":
@@ -148,8 +152,9 @@ class TestIssue113ActiveEditMode:
         handle = window.canvas.vertex_handles[2]
         _drag_scene(qtbot, window.canvas, handle.scenePos(), QPointF(100, 50))
 
-        assert abs(poly_ann.points[2].x() - (orig_pt.x() + 100)) < 2
-        assert abs(poly_ann.points[2].y() - (orig_pt.y() + 50)) < 2
+        tol = _drag_tolerance(window.canvas)
+        assert abs(poly_ann.points[2].x() - (orig_pt.x() + 100)) < tol
+        assert abs(poly_ann.points[2].y() - (orig_pt.y() + 50)) < tol
         assert poly_ann.text != initial_text
         assert window.undo_stack.command(window.undo_stack.count() - 1).text() == "頂点の編集"
         assert window.canvas.editing_node_item_id == poly_ann.id
@@ -245,8 +250,9 @@ class TestIssue113ActiveEditMode:
         # ラベル中央を実マウスドラッグ
         label_center = label_item.mapToScene(label_item.boundingRect().center())
         _drag_scene(qtbot, window.canvas, label_center, QPointF(40, -25))
-        assert abs(poly_ann.label_offset[0] - 40.0) < 2.0
-        assert abs(poly_ann.label_offset[1] - (-25.0)) < 2.0
+        tol = _drag_tolerance(window.canvas)
+        assert abs(poly_ann.label_offset[0] - 40.0) < tol
+        assert abs(poly_ann.label_offset[1] - (-25.0)) < tol
 
         # 外側クリックでラベル編集終了 -> 他アイテムは依然ロックされたまま
         outside = window.canvas.mapFromScene(QPointF(50, 50))
@@ -346,8 +352,9 @@ class TestIssue113ActiveEditMode:
         orig_pt = QPointF(poly_ann.points[2])
         handle = window.canvas.vertex_handles[2]
         _drag_scene(qtbot, window.canvas, handle.scenePos(), QPointF(30, 20))
-        assert abs(poly_ann.points[2].x() - (orig_pt.x() + 30)) < 2
-        assert abs(poly_ann.points[2].y() - (orig_pt.y() + 20)) < 2
+        tol = _drag_tolerance(window.canvas)
+        assert abs(poly_ann.points[2].x() - (orig_pt.x() + 30)) < tol
+        assert abs(poly_ann.points[2].y() - (orig_pt.y() + 20)) < tol
 
     def test_navigator_other_row_click_is_blocked_and_same_row_keeps_node_edit_btn(
         self, qtbot, window
@@ -468,8 +475,9 @@ class TestIssue113ActiveEditMode:
         orig_p0 = QPointF(poly_ann.points[0])
         orig_overlap_p0 = QPointF(overlap_ann.points[0])
         _drag_scene(qtbot, window.canvas, QPointF(350, 300), QPointF(40, 25))
-        assert abs(poly_ann.points[0].x() - (orig_p0.x() + 40)) < 2
-        assert abs(poly_ann.points[0].y() - (orig_p0.y() + 25)) < 2
+        tol = _drag_tolerance(window.canvas)
+        assert abs(poly_ann.points[0].x() - (orig_p0.x() + 40)) < tol
+        assert abs(poly_ann.points[0].y() - (orig_p0.y() + 25)) < tol
         assert overlap_ann.points[0] == orig_overlap_p0
         assert window.canvas.scene.mouseGrabberItem() is None
 

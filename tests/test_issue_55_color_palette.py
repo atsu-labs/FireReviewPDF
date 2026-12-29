@@ -100,7 +100,7 @@ class TestToolOptionsBarColorLinking:
         bar = ToolOptionsBar()
         qtbot.addWidget(bar)
 
-        # Initial: linked with #7c4dff
+        # Initial: linked with #2979ff
         assert bar.is_color_linked is True
 
         # Manually change fill to a different color

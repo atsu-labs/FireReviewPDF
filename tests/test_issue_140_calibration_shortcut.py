@@ -168,6 +168,7 @@ class TestToolbarScaleStatusShortcut:
         btn = main_window.toolbar.scale_status_label
         assert btn.objectName() == "ScaleStatusBtn"
         assert btn.isFlat() is True
+        assert btn.focusPolicy() == Qt.NoFocus
         assert btn.cursor().shape() == Qt.PointingHandCursor
         assert btn.toolTip() == "クリックしてキャリブレーション設定を開く"
         stylesheet = btn.styleSheet()
@@ -233,3 +234,30 @@ class TestPreferencesDialogInitialTab:
         with patch.object(PreferencesDialog, "exec", new=fake_pref_exec):
             main_window._open_preferences_dialog(initial_tab=bad_tab)
         assert opened_tabs == [PreferencesDialog.TAB_GENERAL]
+
+    def test_reentry_while_calibration_dialog_active_reuses_existing_dialog(self, main_window):
+        existing_dlg = PreferencesDialog(
+            main_window,
+            main_window.model,
+            0,
+            1,
+            dpi=main_window.PDF_RENDER_DPI,
+            initial_tab=PreferencesDialog.TAB_GENERAL,
+        )
+        existing_dlg.hide()
+        main_window.pref_dialog = existing_dlg
+        main_window._pref_dialog_active = True
+
+        opened_tabs, fake_pref_exec = _capture_pref_dialog_exec()
+        try:
+            with patch.object(PreferencesDialog, "exec", new=fake_pref_exec):
+                main_window._open_calibration_preferences()
+
+            assert opened_tabs == []
+            assert main_window.pref_dialog is existing_dlg
+            assert existing_dlg.tabs.currentIndex() == PreferencesDialog.TAB_CALIBRATION
+            assert existing_dlg.isVisible() is True
+        finally:
+            main_window._pref_dialog_active = False
+            existing_dlg.close()
+

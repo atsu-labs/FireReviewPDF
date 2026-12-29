@@ -1,8 +1,8 @@
 import os
 from PySide6.QtWidgets import (QApplication, QMainWindow, QFileDialog, 
-                             QLabel, QHBoxLayout, QWidget, QVBoxLayout, 
+                             QHBoxLayout, QWidget, QVBoxLayout, 
                              QInputDialog, QMessageBox, QPushButton, 
-                             QFrame, QDialog)
+                             QDialog)
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QShortcut, QKeySequence, QUndoStack
 import qtawesome as qta
@@ -397,23 +397,6 @@ class MainWindow(QMainWindow):
             open_calibration_preferences_fn=self._open_calibration_preferences,
         )
         self.canvas.set_can_paste_provider(self.canvas_controller.can_paste)
-
-        # 5. Status Bar
-        self._setup_status_bar()
-
-    def _setup_status_bar(self):
-        status = QFrame()
-        status.setFixedHeight(25)
-        status.setStyleSheet("background-color: #151521; border-top: 1px solid #333344;")
-        s_layout = QHBoxLayout(status)
-        s_layout.setContentsMargins(10, 0, 10, 0)
-        
-        self.coord_label = QLabel("X: 0.0px  Y: 0.0px")
-        self.coord_label.setStyleSheet("color: #888899; font-size: 10px;")
-        s_layout.addStretch()
-        s_layout.addWidget(self.coord_label)
-        
-        self.main_layout.addWidget(status)
 
     def apply_styles(self):
         self.setStyleSheet(GLOBAL_STYLE)
@@ -868,6 +851,15 @@ class MainWindow(QMainWindow):
             if isinstance(initial_tab, int) and not isinstance(initial_tab, bool)
             else PreferencesDialog.TAB_GENERAL
         )
+        if getattr(self, "_pref_dialog_active", False) and getattr(self, "pref_dialog", None):
+            if 0 <= tab_index < self.pref_dialog.tabs.count():
+                self.pref_dialog.tabs.setCurrentIndex(tab_index)
+            if hasattr(self.pref_dialog, "update_status_display"):
+                self.pref_dialog.update_status_display()
+            self.pref_dialog.show()
+            self.pref_dialog.raise_()
+            self.pref_dialog.activateWindow()
+            return
         total_pages = self.pdf_handler.get_page_count() if self.pdf_handler else 1
         self.pref_dialog = PreferencesDialog(
             self,

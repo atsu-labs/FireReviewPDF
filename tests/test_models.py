@@ -133,7 +133,7 @@ class TestAnnotation:
     def test_annotation_defaults(self):
         ann = Annotation("circle")
         assert ann.type == "circle"
-        assert ann.color == "#7c4dff"
+        assert ann.color == "#2979ff"
         assert ann.stroke_opacity == 100
         assert ann.fill_opacity == 30
         assert ann.line_width == 1.0
