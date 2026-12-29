@@ -43,6 +43,7 @@ class DrawingModel:
         self.unit = 'm'  # 表示単位: 'm' または 'mm'
         self.bg_opacity = 1.0  # 背景PDFの不透明度 (0.1 - 1.0)
         self.bg_grayscale = False  # 背景PDFのグレースケール表示
+        self.updated_at: str = ""  # プロジェクト最終更新日時 (ISO 8601)
 
     def _apply_scale_to_pages(self, page_num, all_pages, total_pages):
         if all_pages:
@@ -159,6 +160,7 @@ class DrawingModel:
             "unit": self.unit,
             "bg_opacity": self.bg_opacity,
             "bg_grayscale": self.bg_grayscale,
+            "updated_at": self.updated_at,
             "annotations": [a.to_dict() for a in self.annotations]
         }
 
@@ -177,6 +179,8 @@ class DrawingModel:
         model.unit = data.get("unit", "m")
         model.bg_opacity = float(data.get("bg_opacity", 1.0))
         model.bg_grayscale = bool(data.get("bg_grayscale", False))
+        raw_updated_at = data.get("updated_at", "")
+        model.updated_at = raw_updated_at if isinstance(raw_updated_at, str) else ""
         for a_data in data.get("annotations", []):
             model.annotations.append(Annotation.from_dict(a_data))
         return model

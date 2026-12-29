@@ -41,6 +41,8 @@ class MainWindow(QMainWindow):
         self.document_manager = DocumentManager(self.pdf_handler, parent=self)
         self.document_manager.dirty_changed.connect(self._on_dirty_changed)
         self.document_manager.document_changed.connect(self._update_window_title)
+        self.document_manager.document_changed.connect(self._update_navigator_project_info)
+        self.document_manager.project_saved.connect(self._update_navigator_project_info)
         self.measurement_service = MeasurementService()
         self.undo_stack = QUndoStack(self)
         self.tool_controller = ToolController(
@@ -56,6 +58,7 @@ class MainWindow(QMainWindow):
         self.apply_styles()
         self._setup_shortcuts()
         self._update_window_title()
+        self._update_navigator_project_info()
 
     # --- Document & Model Properties ---
     @property
@@ -178,6 +181,12 @@ class MainWindow(QMainWindow):
         if self.document_manager.is_dirty:
             title += " *"
         self.setWindowTitle(title)
+
+    def _update_navigator_project_info(self):
+        """ナビゲーターパネルのプロジェクト名および更新日時表示を更新する。"""
+        name, tooltip = self.document_manager.get_navigator_project_name()
+        updated_text = self.document_manager.get_navigator_updated_at_text()
+        self.navigator.set_project_info(name, updated_text, tooltip)
 
     def maybe_save_changes(self) -> bool:
         """未保存の変更がある場合に保存確認ダイアログを表示する。
