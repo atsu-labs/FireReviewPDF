@@ -5,6 +5,7 @@ import shutil
 import tempfile
 import zipfile
 import zlib
+from datetime import datetime
 from typing import Optional
 
 from ..models import DrawingModel
@@ -38,9 +39,11 @@ def save_project(model: DrawingModel, file_path: str) -> None:
         basename = os.path.basename(pdf_path)
         if basename != BACKGROUND_PDF_ENTRY:
             source_name = basename
+    now_iso = datetime.now().astimezone().isoformat(timespec="seconds")
     payload["format_version"] = PROJECT_FORMAT_VERSION
     payload["pdf_path"] = ""
     payload["pdf_filename"] = source_name
+    payload["updated_at"] = now_iso
 
     json_bytes = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
 
@@ -61,6 +64,7 @@ def save_project(model: DrawingModel, file_path: str) -> None:
 
         os.replace(tmp_path, abs_target)
         tmp_path = None
+        model.updated_at = now_iso
     except Exception as e:
         raise OSError(f"プロジェクトファイルの書き込みに失敗しました: {e}") from e
     finally:

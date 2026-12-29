@@ -1,14 +1,57 @@
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QLabel, QScrollArea,
     QFrame, QHBoxLayout, QPushButton, QStackedWidget, QLineEdit,
-    QSlider, QCheckBox, QApplication,
+    QSlider, QCheckBox, QApplication, QSizePolicy,
 )
-from PySide6.QtCore import Qt, Signal, QMimeData, QPoint
-from PySide6.QtGui import QPixmap, QColor, QDrag, QPainter, QPen
+from PySide6.QtCore import Qt, Signal, QMimeData, QPoint, QEvent
+from PySide6.QtGui import QPixmap, QColor, QDrag, QPainter, QPen, QFontMetrics
 import qtawesome as qta
 from firereview.models import SHAPE_TYPES, resolve_marker_name
 
 SHAPE_DRAG_MIME = "application/x-firereview-shape-id"
+
+
+class _ElidedLabel(QLabel):
+    """表示幅に収まらないテキストを右端で省略表示するラベル"""
+
+    _FALLBACK_WIDTH = 196
+
+    def __init__(self, text: str = "", parent=None):
+        super().__init__(parent)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self._full_text = text
+        self._update_elided_text()
+
+    def fullText(self) -> str:
+        """省略前の元テキストを返す"""
+        return self._full_text
+
+    def setFullText(self, text: str) -> None:
+        """省略前の元テキストを更新して表示を再計算する"""
+        self._full_text = text
+        self._update_elided_text()
+
+    def _update_elided_text(self) -> None:
+        margins = self.contentsMargins()
+        width = self.width() - margins.left() - margins.right()
+        available_width = width if width > 20 else self._FALLBACK_WIDTH
+        elided = QFontMetrics(self.font()).elidedText(
+            self._full_text, Qt.ElideRight, available_width
+        )
+        super().setText(elided)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._update_elided_text()
+
+    def setFont(self, font) -> None:
+        super().setFont(font)
+        self._update_elided_text()
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() in (QEvent.FontChange, QEvent.StyleChange):
+            self._update_elided_text()
 
 _ACTIVE_TAB_STYLE = (
     "QPushButton { background-color: #7c4dff; color: white; border-radius: 4px; "
@@ -272,12 +315,12 @@ class NavigatorPanel(QWidget):
         # Project Info
         info_widget = QWidget()
         info_layout = QVBoxLayout(info_widget)
-        proj_name = QLabel("FireReviewPDF Project")
-        proj_name.setStyleSheet("font-size: 16px; font-weight: bold; color: #ffffff;")
-        proj_date = QLabel("更新: 2023/10/24 14:20")
-        proj_date.setStyleSheet("color: #888899; font-size: 11px;")
-        info_layout.addWidget(proj_name)
-        info_layout.addWidget(proj_date)
+        self.proj_name_label = _ElidedLabel("ファイル未読込")
+        self.proj_name_label.setStyleSheet("font-size: 16px; font-weight: bold; color: #ffffff;")
+        self.proj_date_label = QLabel("更新: -")
+        self.proj_date_label.setStyleSheet("color: #888899; font-size: 11px;")
+        info_layout.addWidget(self.proj_name_label)
+        info_layout.addWidget(self.proj_date_label)
         layout.addWidget(info_widget)
 
         # Tabs: ページ / 図形 / マーカー
@@ -469,6 +512,12 @@ class NavigatorPanel(QWidget):
         self.bg_grayscale_check.blockSignals(True)
         self.bg_grayscale_check.setChecked(bool(grayscale))
         self.bg_grayscale_check.blockSignals(False)
+
+    def set_project_info(self, project_name: str, updated_text: str, tooltip: str = "") -> None:
+        """ナビゲーター上部のプロジェクト名・更新日時・ツールチップを更新する"""
+        self.proj_name_label.setFullText(project_name)
+        self.proj_name_label.setToolTip(tooltip)
+        self.proj_date_label.setText(updated_text)
 
     def _set_active_tab(self, index: int):
         buttons = [self.page_tab_btn, self.shape_tab_btn, self.marker_tab_btn]

@@ -2,6 +2,7 @@ import atexit
 import os
 import shutil
 import tempfile
+from datetime import datetime
 from typing import List, Optional
 
 from PySide6.QtCore import QObject, Signal
@@ -32,6 +33,7 @@ class DocumentManager(QObject):
 
     dirty_changed = Signal(bool)
     document_changed = Signal()
+    project_saved = Signal()
 
     def __init__(self, pdf_handler: Optional[PDFHandler] = None, parent: Optional[QObject] = None):
         super().__init__(parent)
@@ -104,6 +106,40 @@ class DocumentManager(QObject):
             return os.path.basename(self.model.pdf_path)
         return ""
 
+    def get_navigator_project_name(self) -> tuple[str, str]:
+        """ナビゲーター上部に表示するプロジェクト名（拡張子なし）とツールチップ用フルファイル名を返す"""
+        if self.current_project_path:
+            base = os.path.basename(self.current_project_path)
+            return (os.path.splitext(base)[0], base)
+        if self.model.pdf_path:
+            base = os.path.basename(self.model.pdf_path)
+            return (os.path.splitext(base)[0], base)
+        return ("ファイル未読込", "")
+
+    def get_navigator_updated_at_text(self) -> str:
+        """ナビゲーター上部に表示する最終更新日時ラベル文字列を返す"""
+        if not self.current_project_path and not self.model.pdf_path:
+            return "更新: -"
+        if not self.current_project_path:
+            return "更新: 未保存"
+
+        raw_updated_at = getattr(self.model, "updated_at", "")
+        if isinstance(raw_updated_at, str) and raw_updated_at.strip():
+            try:
+                dt = datetime.fromisoformat(raw_updated_at.strip())
+                if dt.tzinfo is not None:
+                    dt = dt.astimezone()
+                return f"更新: {dt.strftime('%Y/%m/%d %H:%M')}"
+            except ValueError:
+                pass
+
+        try:
+            mtime = os.path.getmtime(self.current_project_path)
+            dt = datetime.fromtimestamp(mtime)
+        except (OSError, ValueError, OverflowError):
+            return "更新: -"
+        return f"更新: {dt.strftime('%Y/%m/%d %H:%M')}"
+
     def open_pdf(self, file_path: str) -> bool:
         """新規PDF図面を開き、描画モデルを初期化する"""
         if self.pdf_handler.open_file(file_path):
@@ -133,6 +169,7 @@ class DocumentManager(QObject):
         save_project_file(self.model, file_path)
         self.current_project_path = file_path
         self.set_dirty(False)
+        self.project_saved.emit()
 
     def load_project(self, file_path: str) -> DrawingModel:
         """.frpdf パッケージファイルを一時ディレクトリへ展開して読み込み、DrawingModelを復元する"""
